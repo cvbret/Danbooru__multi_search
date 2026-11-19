@@ -102,7 +102,7 @@ def test_text_metatags_are_rejected_with_a_stable_diagnostic(source):
     assert diagnostic.span == SourceSpan(0, len(source))
 
 
-@pytest.mark.parametrize("source", ["-cat", "~cat", "cat*", "ſ", "Straße"])
+@pytest.mark.parametrize("source", ["-cat", "~cat", "cat*", "cat\x00", "cat\u200b"])
 def test_m1_invalid_tag_forms_remain_invalid(source):
     diagnostic = _diagnostic(source)
 

@@ -117,7 +117,8 @@ def build_posts_request(
     query.addQueryItem("tags", tags)
     query.addQueryItem("page", str(page))
     query.addQueryItem("limit", str(limit))
-    endpoint.setQuery(query)
+    # Rails treats an unescaped '+' as a space, including inside a tag name.
+    endpoint.setQuery(query.toString(QUrl.ComponentFormattingOption.FullyEncoded).replace("+", "%2B"))
 
     request = QNetworkRequest(endpoint)
     request.setRawHeader(b"User-Agent", USER_AGENT.encode("ascii"))

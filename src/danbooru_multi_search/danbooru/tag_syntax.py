@@ -137,7 +137,7 @@ class TagSyntaxError(ValueError):
 def metatag_name(value: str) -> str | None:
     """Return the recognized search metatag prefix, if one is present."""
 
-    if not isinstance(value, str) or not value.isascii():
+    if not isinstance(value, str):
         return None
     name, separator, _remainder = value.casefold().partition(":")
     return name if separator and name in METATAG_NAMES else None
@@ -178,17 +178,12 @@ def normalize_post_tag(value: str) -> str:
             "tag_contains_whitespace",
             "Tag name must contain exactly one tag.",
         )
-    if not stripped.isascii():
-        raise TagSyntaxError(
-            "non_ascii_tag",
-            "当前阶段只支持 ASCII 英文标签。",
-        )
-    if any(ord(character) < 33 or ord(character) > 126 for character in stripped):
+    if not stripped.isprintable():
         raise TagSyntaxError(
             "unsupported_tag_character",
             "标签包含不支持的控制字符。",
         )
-    return stripped.casefold()
+    return stripped.lower()
 
 
 def normalize_tag_name(value: str) -> str:
@@ -204,16 +199,6 @@ def normalize_tag_name(value: str) -> str:
         raise TagSyntaxError(
             "wildcard_not_allowed",
             "当前阶段不支持通配符查询。",
-        )
-    if normalized in QUERY_OPERATOR_NAMES:
-        raise TagSyntaxError(
-            "reserved_query_operator",
-            "AND、OR 和 NOT 是保留的查询运算符。",
-        )
-    if not has_valid_internal_parentheses(normalized):
-        raise TagSyntaxError(
-            "invalid_tag_parentheses",
-            "当前阶段不支持括号查询表达式。",
         )
     recognized_metatag = metatag_name(normalized)
     if recognized_metatag is not None:

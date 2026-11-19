@@ -9,7 +9,7 @@ package_root = source_root / "danbooru_multi_search"
 qml_root = package_root / "ui" / "qml"
 tag_resources = [
     (str(package_root / "data" / filename), "danbooru_multi_search/data")
-    for filename in ("official_tags.json", "tag_translations.sqlite3", "tag_translations.LICENSE.txt", "tag_translations.reviewed.json")
+    for filename in ("official_tags.json", "official_tag_catalog.sqlite3", "tag_translations.sqlite3", "tag_translations.LICENSE.txt", "tag_translations.reviewed.json")
 ]
 version_file = Path(SPECPATH).resolve() / "version_info.txt"
 
@@ -42,6 +42,7 @@ project_qml = [
     (str(qml_root / "ImageViewer.qml"), "danbooru_multi_search/ui/qml"),
     (str(qml_root / "QueryEditorPanel.qml"), "danbooru_multi_search/ui/qml"),
     (str(qml_root / "TagPickerPanel.qml"), "danbooru_multi_search/ui/qml"),
+    (str(qml_root / "WorkSearchBar.qml"), "danbooru_multi_search/ui/qml"),
     (str(qml_root / "QueryFilterPanel.qml"), "danbooru_multi_search/ui/qml"),
     (str(qml_root / "QueryStatusBar.qml"), "danbooru_multi_search/ui/qml"),
     (str(qml_root / "HistoryPanel.qml"), "danbooru_multi_search/ui/qml"),
@@ -127,6 +128,8 @@ hidden_imports = [
     "danbooru_multi_search.app.tag_suggestions",
     "danbooru_multi_search.app.tag_directory",
     "danbooru_multi_search.danbooru.tag_catalog",
+    "danbooru_multi_search.danbooru.official_catalog",
+    "danbooru_multi_search.danbooru.tag_search_index",
     "danbooru_multi_search.ui.tag_picker",
     "danbooru_multi_search.ui.autocomplete",
     "danbooru_multi_search.danbooru.client",

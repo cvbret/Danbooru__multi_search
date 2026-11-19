@@ -41,6 +41,8 @@ def test_official_tag_labels_follow_selection_favorites_and_translation_changes(
         root.requestActivate()
         assert QTest.qWaitForWindowExposed(root)
         session.translation_store.replace_snapshot(TagIndexSnapshot.build((TagSuggestion("cat", ("家猫",), 10, 0),)))
+        assert not server.requests
+        click(root, item(root, "openTagLibraryButton"))
         assert wait(lambda: any(row["key"] == "untranslated_fixture" for row in picker.rows))
         assert item(root, "chooseTag_cat").property("text") == "cat（家猫）"
         assert item(root, "tagAliases_cat").property("text") == "站点别名：ねこ（家猫）"
@@ -53,14 +55,14 @@ def test_official_tag_labels_follow_selection_favorites_and_translation_changes(
         assert item(root, "chooseTag_untranslated_fixture").property("text") == unknown["displayText"]
         click(root, item(root, "chooseTag_cat"))
         assert bridge.advancedText == "cat"
-        selected = item(root, "selectedTag_cat")
-        assert "cat（家猫）" in selected.property("text")
         click(root, item(root, "starTag_cat"))
-        click(root, item(root, "favoriteTagsTab"))
+        click(root, item(root, "tagSection_favorites"))
         assert picker.category == "favorites" and item(root, "chooseTag_cat").property("text") == "cat（家猫）"
         identity = FavoriteCandidate.for_tag("cat", FavoriteTagCategory.GENERAL).identity
         saved = session.favorite_controller._repository.get_by_identity(identity)
         assert saved.identity.object_key == "cat"
+        click(root, item(root, "closeTagLibrary"))
+        assert "cat（家猫）" in item(root, "selectedTag_cat").property("text")
         click(root, item(root, "favoritesNavigationButton"))
         key = f"favoriteObjectName_{saved.id}"
         assert wait(lambda: find(root, key) is not None)
@@ -80,22 +82,19 @@ def test_opening_age_sample_uses_tag_metadata_and_leaves_work_rating_unchanged(t
         root.requestActivate()
         assert QTest.qWaitForWindowExposed(root)
         rating = bridge.draftFormValues["rating"]
-        scope = item(root, "tagPickerScope")
-        assert scope.property("currentText") == "全部标签"
-        for key, expected, button in [
-            (Qt.Key.Key_End, "adult", "成人向作品用过"),
-            (Qt.Key.Key_Up, "general", "全年龄作品用过"),
-        ]:
-            click(root, scope)
-            QTest.keyClick(root, key)
-            QTest.keyClick(root, Qt.Key.Key_Return)
-            assert wait(lambda: picker.scope == expected)
-            assert scope.property("currentText") == button
+        click(root, item(root, "openTagLibraryButton"))
+        grid = item(root, "tagPickerRows")
+        assert grid.width() >= 2 * grid.property("cellWidth") and grid.height() > 240
+        for section in ("adult", "all_ages"):
+            tab = item(root, "tagSection_" + section)
+            click(root, tab)
+            assert wait(lambda: picker.section == section)
+            assert tab.property("checked") and grid.property("count") > 0
             assert item(root, "tagPickerSource").property("text").strip()
             assert bridge.draftFormValues["rating"] == rating
             assert not bridge.advancedText
-        picker.setCategory("artist")
-        assert picker.scope == "all" and not scope.isVisible()
+        click(root, item(root, "tagSection_artist"))
+        assert picker.section == "artist"
         assert all(req.path.startswith("/tags.json?") for req in server.requests)
     finally:
         close_m2_qml_test_engine(engine)

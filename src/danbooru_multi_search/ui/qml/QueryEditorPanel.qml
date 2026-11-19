@@ -213,13 +213,6 @@ Item {
         ColumnLayout {
             width: form.availableWidth
             spacing: 8
-            TagPickerPanel {
-                id: tags
-                Layout.fillWidth: true
-                theme: panel.theme
-                picker: panel.picker
-                group: advancedToggle.checked ? groupMode.currentValue : "all"
-            }
             Label {
                 Layout.fillWidth: true; wrapMode: Text.WrapAnywhere; textFormat: Text.PlainText
                 visible: !picker.simpleEditable
@@ -233,19 +226,6 @@ Item {
                 onPressed: pressedRevision = controller.editorRevision
                 onClicked: if (pressedRevision === controller.editorRevision) picker.resetToPicker()
             }
-            ActionButton {
-                id: standardSearchButton
-                objectName: "searchButton"
-                Layout.fillWidth: true
-                text: qsTr("搜索作品")
-                primary: true
-                enabled: controller.canExecuteStandard
-                onClicked: {
-                    tagController.closeSuggestions()
-                    controller.executeStandard()
-                }
-            }
-
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 8
@@ -293,15 +273,6 @@ Item {
             }
             ColumnLayout {
                 Layout.fillWidth: true; spacing: 8; visible: advancedToggle.checked
-                RowLayout {
-                    Layout.fillWidth: true
-                    Label { text: qsTr("点击标签时"); color: theme.secondaryText }
-                    ComboBox {
-                        id: groupMode; objectName: "tagGroupMode"; Layout.fillWidth: true
-                        textRole: "label"; valueRole: "key"
-                        model: [{key:"all",label:qsTr("全部包含")},{key:"any",label:qsTr("包含任一")},{key:"exclude",label:qsTr("排除")}]
-                    }
-                }
                 Label { text: qsTr("手写查询表达式"); color: theme.text; font.bold: true }
             TextArea {
                 id: advancedInput

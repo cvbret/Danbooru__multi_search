@@ -5,14 +5,13 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator, Mapping
 
 from danbooru_multi_search.danbooru.models import DanbooruPost
-from danbooru_multi_search.danbooru.query_language import AndNode, NotNode, OrNode, TagNode, parse_query_expression
+from danbooru_multi_search.danbooru.query_language import AndNode, NotNode, OrNode, TagNode, format_tag_name, parse_query_expression
 from danbooru_multi_search.danbooru.tag_syntax import normalize_tag_name
 from danbooru_multi_search.danbooru.tag_types import TagSuggestion
 
 
 CATEGORY_CODES = {"general": 0, "artist": 1, "character": 4, "copyright": 3}
 CATEGORY_NAMES = {code: name for name, code in CATEGORY_CODES.items()}
-
 
 
 def gallery_tags(posts: tuple[DanbooruPost, ...]) -> dict[str, TagSuggestion]:
@@ -32,7 +31,6 @@ def gallery_tags(posts: tuple[DanbooruPost, ...]) -> dict[str, TagSuggestion]:
 def browse_tags(
     category: str, term: str, favorite: Mapping[str, TagSuggestion], official: Mapping[str, TagSuggestion],
     translations: Callable[[str], tuple[str, ...]],
-    *, examples: frozenset[str] | None = None,
 ) -> Iterator[TagSuggestion]:
     """Yield distinct tags in the chosen category, enriching entries by canonical name."""
     term = term.strip().casefold()
@@ -41,11 +39,9 @@ def browse_tags(
     candidates = favorite.values() if category == "favorites" else official.values()
     for entry in candidates:
         name = entry.name
-        if examples is not None and name not in examples:
-            continue
         remote = official.get(name)
         code = entry.category
-        if code not in CATEGORY_NAMES or (category != "favorites" and code != CATEGORY_CODES[category]):
+        if code not in CATEGORY_NAMES or (category in CATEGORY_CODES and code != CATEGORY_CODES[category]):
             continue
         aliases = remote.other_names if remote is not None else ()
         if term.isascii() and not name.startswith(term) and not any(term in alias.casefold() for alias in aliases):
@@ -59,9 +55,9 @@ def browse_tags(
 
 def selection_expression(groups: Mapping[str, str]) -> str:
     """Turn the three visible groups into one expression for the existing query editor."""
-    terms = [name for name, group in groups.items() if group == "all"]
-    alternatives = [name for name, group in groups.items() if group == "any"]
-    exclusions = ["NOT " + name for name, group in groups.items() if group == "exclude"]
+    terms = [format_tag_name(name) for name, group in groups.items() if group == "all"]
+    alternatives = [format_tag_name(name) for name, group in groups.items() if group == "any"]
+    exclusions = ["NOT " + format_tag_name(name) for name, group in groups.items() if group == "exclude"]
     if alternatives:
         clause = " OR ".join(alternatives)
         terms.append(f"({clause})" if len(alternatives) > 1 and (terms or exclusions) else clause)

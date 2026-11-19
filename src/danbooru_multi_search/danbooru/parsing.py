@@ -219,10 +219,9 @@ def _tag_groups(
             raise DanbooruParseError(
                 f"Post at index {index} field '{field_name}' must be {expected}."
             )
-        if any(ord(character) < 32 or ord(character) > 126 for character in value):
+        if value and not value.isprintable():
             raise DanbooruParseError(
-                f"Post at index {index} field '{field_name}' contains a non-ASCII "
-                "or control character."
+                f"Post at index {index} field '{field_name}' contains a control character."
             )
         if not value.strip(" "):
             parsed_groups[model_name] = ()

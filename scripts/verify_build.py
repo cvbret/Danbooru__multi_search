@@ -50,6 +50,7 @@ EXPECTED_QML_MEMBERS = (
     "danbooru_multi_search/ui/qml/ImageViewer.qml",
     "danbooru_multi_search/ui/qml/QueryEditorPanel.qml",
     "danbooru_multi_search/ui/qml/TagPickerPanel.qml",
+    "danbooru_multi_search/ui/qml/WorkSearchBar.qml",
     "danbooru_multi_search/ui/qml/QueryFilterPanel.qml",
     "danbooru_multi_search/ui/qml/QueryStatusBar.qml",
     "danbooru_multi_search/ui/qml/HistoryPanel.qml",
@@ -57,7 +58,7 @@ EXPECTED_QML_MEMBERS = (
 EXPECTED_CONSOLE_SCRIPT = "danbooru-multi-search"
 EXPECTED_RESOURCE_MEMBERS = EXPECTED_QML_MEMBERS + tuple(
     "danbooru_multi_search/data/" + name for name in
-    ("official_tags.json", "tag_translations.sqlite3", "tag_translations.LICENSE.txt", "tag_translations.reviewed.json")
+    ("official_tags.json", "official_tag_catalog.sqlite3", "tag_translations.sqlite3", "tag_translations.LICENSE.txt", "tag_translations.reviewed.json")
 )
 EXPECTED_CONSOLE_TARGET = "danbooru_multi_search.__main__:main"
 EXPECTED_WHEEL_NAME = "danbooru_multi_search-0.1.0-py3-none-any.whl"

@@ -26,7 +26,7 @@ from danbooru_multi_search.danbooru.tag_index import (
     load_tag_csv,
 )
 from danbooru_multi_search.danbooru.tags import (
-    QtTagsRequestAttempt, TagCatalogRequest, build_catalog_request, build_tags_request,
+    QtTagsRequestAttempt, RatingTagPage, TagCatalogRequest, build_catalog_request, build_tags_request,
 )
 from danbooru_multi_search.danbooru.tag_types import (
     DEFAULT_TAG_SUGGESTION_LIMIT,
@@ -376,6 +376,7 @@ class TagSuggestionService(QObject):
                 self,
                 maximum_bytes=MAX_TAG_RESPONSE_BYTES,
                 catalog=catalog is not None,
+                rating_scope=catalog.rating_scope if catalog is not None else "",
             )
 
         def state_changed(record: TaskRecord) -> None:
@@ -449,9 +450,11 @@ class TagSuggestionService(QObject):
             self.viewChanged.emit()
             return
         remote = result.value
-        if not isinstance(remote, tuple) or not all(
-            isinstance(item, TagSuggestion) for item in remote
-        ):
+        if self._catalog is not None and self._catalog.rating_scope:
+            valid = isinstance(remote, RatingTagPage)
+        else:
+            valid = isinstance(remote, tuple) and all(isinstance(item, TagSuggestion) for item in remote)
+        if not valid:
             self._notice_text = "远程标签建议返回了无法识别的数据。"
             self.viewChanged.emit()
             return

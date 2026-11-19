@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from PySide6.QtCore import QPointF
+from PySide6.QtCore import QPointF, Qt
 from PySide6.QtTest import QTest
 
 from danbooru_multi_search.app.bootstrap import initialize_runtime
@@ -117,6 +117,11 @@ def test_history_entry_manages_the_same_records_without_reexecuting(tmp_path):
     engine, root, bridge, session, saved, network = start(tmp_path)
     try:
         record = saved.create(SavedQueryDraft("From history", precise_definition()))
+        field = item(root, "workSearchInput")
+        click(root, field)
+        for key in (Qt.Key.Key_C, Qt.Key.Key_A, Qt.Key.Key_T):
+            QTest.keyClick(root, key)
+        assert field.property("text") == "cat"
         click(root, item(root, "historyButton"))
         click(root, item(root, "openHistorySavedQueriesButton"))
         assert wait(lambda: item(root, "savedQueryPanel").property("opened"))
@@ -126,6 +131,7 @@ def test_history_entry_manages_the_same_records_without_reexecuting(tmp_path):
         assert wait(lambda: not item(root, "savedQueryPanel").property("opened"))
         assert item(root, "workspaceTabs").property("currentIndex") == 0
         assert bridge.draft_definition == record.definition and network.requests == []
+        assert field.property("text") == ""
         assert session.history_repository.latest_query() is None
     finally:
         close_m2_qml_test_engine(engine)

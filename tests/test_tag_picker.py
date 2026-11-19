@@ -1,4 +1,6 @@
 import json
+import sqlite3
+from contextlib import closing
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
@@ -19,10 +21,26 @@ from tests.test_tag_autocomplete import FakeNetworkManager, FakeReply, _wait_unt
 
 @pytest.fixture
 def browser(tmp_path, monkeypatch, request):
+    catalog_path = tmp_path / "official.sqlite3"
+    monkeypatch.setattr("danbooru_multi_search.danbooru.official_catalog.CATALOG_PATH", catalog_path)
+    option = getattr(request, "param", 0)
+    if option == "large-catalog":
+        with closing(sqlite3.connect(catalog_path)) as db, db:
+            db.executescript("""
+                CREATE TABLE tags(name TEXT PRIMARY KEY, category INT, post_count INT);
+                CREATE INDEX tag_rank ON tags(category,post_count DESC,name);
+                CREATE TABLE rating_tags(scope TEXT,name TEXT,PRIMARY KEY(scope,name));
+            """)
+            records = [(f"library_{i:03d}", 1, 1000-i) for i in range(620)]
+            records.extend([("hatsune_miku", 4, 2500), ("touhou", 3, 3500), ("sky", 0, 4000)])
+            db.executemany("INSERT INTO tags VALUES (?,?,?)", records)
+            db.executemany("INSERT INTO rating_tags VALUES (?,?)",
+                           [("adult", name) for name, _, _ in records] + [("general", "sky")])
     snapshot = tuple(TagSuggestion(name, category=code) for name, code in (
         ("sky", 0), ("flower", 0), ("hatsune_miku", 4), ("touhou", 3),
     )) + (TagSuggestion("kantoku", category=1, other_names=("kantoku_5th", "カントク", "5年目の放課後")),)
-    snapshot += tuple(TagSuggestion(f"cached_{i}", category=0) for i in range(getattr(request, "param", 0)))
+    if isinstance(option, int):
+        snapshot += tuple(TagSuggestion(f"cached_{i}", category=0) for i in range(option))
     monkeypatch.setattr("danbooru_multi_search.ui.tag_picker.load_official_tags", lambda: snapshot)
     repository, favorites = build(tmp_path)
     network = FakeNetworkManager([])
@@ -56,6 +74,24 @@ def test_snapshot_browses_four_categories_and_combines_checked_tags_before_netwo
     assert picker.clearSelection() and not picker.expression
     assert picker.toggleTag("touhou", "exclude") and picker.noticeText
     assert not service.debounce_pending and not network.requests
+
+
+def test_inline_suggestions_follow_latest_input_without_selecting_or_sending_requests(browser):
+    picker, _, _, _, _, network = browser
+    picker.setSection("artist")
+    picker.setSuggestionText("flo")
+    picker.setSuggestionText(" sky ")
+    assert not picker.suggestionRows and picker.suggestionText == " sky "
+    assert _wait_until(lambda: bool(picker.suggestionRows))
+    assert [(r["name"], r["category"]) for r in picker.suggestionRows] == [("sky", "general")]
+    assert picker.suggestionRows[0]["displayText"] == "sky（天空）"
+    assert not picker.expression and not picker.selectedRows and not network.requests
+    picker.setSuggestionText("カン")
+    assert _wait_until(lambda: any(r["name"] == "kantoku" for r in picker.suggestionRows))
+    picker.setSuggestionText("完全没有的名字")
+    assert not picker.suggestionRows
+    picker.stopSuggestions()
+    assert not picker.suggestionText and not picker.suggestionRows and picker.section == "artist"
 
 
 def test_local_tags_need_official_confirmation_but_saved_tags_remain_available(browser):
@@ -233,6 +269,66 @@ def test_network_failure_keeps_snapshot_and_retry_resumes_same_first_page(browse
     assert picker.rows[0]["source"] == "site" and not picker.canRetryLookup
     picker.setScope("adult")
     assert [row["name"] for row in picker.rows] == ["flower"] and not picker.lookupBusy
+
+
+@pytest.mark.parametrize("browser", ["large-catalog"], indirect=True)
+def test_library_browses_beyond_467_and_keeps_local_pages_after_site_response(browser):
+    picker, _, _, _, _, network = browser
+    picker.setSection("artist")
+    assert len(picker.rows) == 24 and picker.rows[0]["name"] == "library_000"
+    remote = FakeReply(b'[{"name":"fresh_artist","category":1,"post_count":1}]')
+    network.replies.append(remote)
+    picker.resumeLookup()
+    assert _wait_until(lambda: len(network.requests) == 1)
+    remote.finish()
+    for _ in range(20):
+        picker.showMore()
+    assert len(picker.rows) == 504 and picker.rows[0]["name"] == "fresh_artist"
+    assert len(network.requests) == 1 and picker.rows[-1]["name"] == "library_502"
+    picker.stopLookup()
+    picker.setSearchText("library_619")
+    assert [row["name"] for row in picker.rows] == ["library_619"]
+    assert picker.rows[0]["source"] == "snapshot" and picker.toggleTag("library_619", "all")
+    picker.setSection("character")
+    picker.setSearchText("初音未")
+    assert [row["name"] for row in picker.rows] == ["hatsune_miku"]
+
+
+@pytest.mark.parametrize("browser", ["large-catalog"], indirect=True)
+def test_age_directory_uses_offline_evidence_and_expands_only_requested_metadata_page(browser):
+    picker, _, _, _, _, network = browser
+    picker.setSection("adult")
+    picker.resumeLookup()
+    assert picker.section == "adult" and picker.canExtendRating and not network.requests
+    assert {row["category"] for row in picker.rows} == {"artist", "character", "copyright", "general"}
+    for _ in range(3):
+        picker.showMore()
+    assert len(picker.rows) == 96 and not network.requests
+    posts = [{"id": 500 - i, "rating": "e", "tag_string_general": "live_observation"} for i in range(24)]
+    posts[-1].update(rating="g", tag_string_general="wrong_scope")
+    first = FakeReply(json.dumps(posts).encode())
+    second = FakeReply(b'[{"id":443,"rating":"e","tag_string_artist":"new_author"}]')
+    network.replies.extend([first, second])
+    picker.extendRating()
+    assert _wait_until(lambda: len(network.requests) == 1)
+    url = urlsplit(network.requests[0].url().toString())
+    args = parse_qs(url.query)
+    assert url.path == "/posts.json" and args["tags"] == ["rating:e"]
+    assert set(args["only"][0].split(",")) == {
+        "id", "rating", "tag_string_general", "tag_string_artist", "tag_string_copyright", "tag_string_character",
+    }
+    first.finish()
+    assert picker.rows[0]["name"] == "live_observation" and picker.canExtendRating
+    assert not any(row["name"] == "wrong_scope" for row in picker.rows)
+    picker.extendRating()
+    assert _wait_until(lambda: len(network.requests) == 2)
+    assert parse_qs(urlsplit(network.requests[1].url().toString()).query)["page"] == ["b477"]
+    second.finish()
+    assert not picker.canExtendRating and picker.rows[0]["name"] == "new_author"
+    picker.setSection("all_ages")
+    assert [row["name"] for row in picker.rows] == ["sky"]
+    picker.setSection("adult")
+    assert picker.rows[0]["name"] == "new_author" and len(network.requests) == 2
 
 
 @pytest.mark.parametrize("browser", [51], indirect=True, ids=["53-cached-tags"])

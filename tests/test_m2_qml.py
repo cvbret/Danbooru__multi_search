@@ -571,7 +571,8 @@ def test_m2_root_loads_split_panels_and_has_no_pagination(tmp_path):
             "branchPageLimitInput",
             "activeTimeLimitInput",
             "tagPickerRows",
-            "favoriteTagsTab",
+            "workSearchInput",
+            "openTagLibraryButton",
             "tagGroupMode",
             "browseMaximum",
             "historyList",
@@ -815,17 +816,19 @@ def test_clickable_tags_starred_list_groups_and_removal(tmp_path):
         root.requestActivate()
         assert QTest.qWaitForWindowExposed(root)
         assert not _find(root, "tagsInput").isVisible()
+        click(root, item(root, "openTagLibraryButton"))
+        assert _wait_until(lambda: item(root, "tagLibrary").property("opened"))
         first = picker.rows[0]["key"]
         click(root, item(root, "starTag_" + first))
-        click(root, item(root, "favoriteTagsTab"))
+        click(root, item(root, "tagSection_favorites"))
         assert [row["name"] for row in picker.rows] == [first]
         click(root, item(root, "chooseTag_" + first))
         assert bridge.canonicalExpression == first, (picker.expression, picker.selectedRows, values["qml_warnings"])
+        click(root, item(root, "closeTagLibrary"))
         click(root, item(root, "selectedTag_" + first))
         assert not picker.selectedRows
-        click(root, item(root, "pickTagsTab"))
-        _find(root, "advancedConditionsToggle").setProperty("checked", True)
-        APPLICATION.processEvents()
+        click(root, item(root, "openTagLibraryButton"))
+        click(root, item(root, "tagSection_general"))
         group = _find(root, "tagGroupMode")
         results = [row["key"] for row in picker.rows[:4]]
         QTest.qWait(60)
@@ -837,6 +840,7 @@ def test_clickable_tags_starred_list_groups_and_removal(tmp_path):
         assert [row["group"] for row in picker.selectedRows] == ["all", "any", "any", "exclude"]
         assert all(operator in bridge.canonicalExpression for operator in ("AND", "OR", "NOT"))
         assert not values["executor"].start_calls
+        click(root, item(root, "closeTagLibrary"))
         _click(root, _find(root, "searchButton"))
         assert len(values["executor"].start_calls) == 1
     finally:
@@ -868,7 +872,11 @@ def test_manual_and_loaded_drafts_replace_old_choices_and_protect_complex_text(t
         text = bridge.advancedText
         assert text == bridge.canonicalExpression
         assert not picker.simpleEditable and not picker.selectedRows
+        dialog = item(root, "tagLibrary")
+        assert QMetaObject.invokeMethod(dialog, "open", Qt.ConnectionType.DirectConnection)
+        assert _wait_until(lambda: dialog.property("opened"))
         assert not item(root, "chooseTag_" + picker.rows[0]["key"]).isEnabled()
+        click(root, item(root, "closeTagLibrary"))
         toggle.setProperty("checked", True)
         assert _find(root, "tagsInput").property("text") == text
         toggle.setProperty("checked", False)

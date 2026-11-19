@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+from contextlib import closing
+import sqlite3
 import pytest
 
 from danbooru_multi_search.danbooru.official_tags import load_official_tags
 from danbooru_multi_search.danbooru.tag_index import TagIndexSnapshot, load_tag_csv
+from danbooru_multi_search.danbooru.tag_search_index import build_suggestion_index
 from danbooru_multi_search.danbooru.tag_translation import TagTranslationStore
 from danbooru_multi_search.danbooru.tag_types import chinese_translation
 from danbooru_multi_search.danbooru.tags import TagSuggestion
@@ -57,6 +60,28 @@ def test_bundled_dictionary_covers_general_adult_and_named_entities():
         ("haruyama_kazunori", "春山和则"),
     ):
         assert store.chinese_names(name) == (translation,)
+
+
+def test_similar_tags_rank_indexed_spellings_and_keep_cold_official_names(tmp_path, monkeypatch):
+    path = tmp_path / "official.sqlite3"
+    monkeypatch.setattr("danbooru_multi_search.danbooru.official_catalog.CATALOG_PATH", path)
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute("CREATE TABLE tags(name TEXT PRIMARY KEY,category INT,post_count INT)")
+        db.executemany("INSERT INTO tags VALUES(?,?,?)",
+                       [("cat",0,1), ("cat_ears",0,20), ("black_cat",0,99), ("dairi",1,93), ("sky",0,120)])
+        build_suggestion_index(db)
+        db.execute("INSERT INTO tags VALUES('cold_untranslated',1,1)")
+    store = TagTranslationStore()
+    aliases = {row.name: row for row in load_official_tags()}
+    def names(term):
+        return [row.name for row in store.similar_tags(term, aliases)]
+    assert names("Cat") == ["cat", "cat_ears", "black_cat"]
+    assert names("イリ") == ["dairi"]
+    assert "sky" in names("天空")
+    assert names("cold_untran") == ["cold_untranslated"]
+    assert not names("确实没有这个名字") and not names("")
+    store.replace_snapshot(_snapshot(TagSuggestion("cat", ("我的小猫",)), TagSuggestion("invented", ("我的小猫",))))
+    assert names("小猫") == ["cat"]
 
 
 def test_offline_catalog_has_chinese_labels_and_searchable_artist_readings():

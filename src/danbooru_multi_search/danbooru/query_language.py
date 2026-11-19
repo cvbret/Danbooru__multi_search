@@ -4,11 +4,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import StrEnum
+import json
 from typing import TypeAlias
 
 from danbooru_multi_search.danbooru.tag_syntax import (
     QUERY_OPERATOR_NAMES,
     TagSyntaxError,
+    has_valid_internal_parentheses,
     normalize_tag_name,
 )
 
@@ -259,21 +261,21 @@ def analyze_query(expression: QueryNode | ParsedQuery) -> QueryAnalysis:
 
 
 def _tokenize(source: str) -> tuple[_Token, ...]:
-    for index, character in enumerate(source):
-        if ord(character) > 127:
-            _fail(
-                "non_ascii_character",
-                "查询表达式只允许 ASCII 字符。",
-                index,
-                index + 1,
-            )
-
     tokens: list[_Token] = []
     index = 0
     while index < len(source):
         character = source[index]
         if character.isspace():
             index += 1
+            continue
+        if character == '"':
+            try:
+                value, end = json.JSONDecoder().raw_decode(source, index)
+                normalized = normalize_tag_name(value)
+            except (ValueError, TypeError) as exc:
+                _fail("invalid_tag", str(exc), index, index + 1)
+            tokens.append(_Token(_TokenKind.TAG, normalized, SourceSpan(index, end)))
+            index = end
             continue
         if character == "(":
             tokens.append(
@@ -319,6 +321,8 @@ def _tokenize(source: str) -> tuple[_Token, ...]:
         end = _scan_tag_end(source, index)
         raw_tag = source[index:end]
         try:
+            if not has_valid_internal_parentheses(raw_tag):
+                raise TagSyntaxError("invalid_tag_parentheses", "标签括号不完整；具体标签可使用引号。")
             normalized_tag = normalize_tag_name(raw_tag)
         except TagSyntaxError as exc:
             code = (
@@ -609,9 +613,21 @@ def _ensure_node_limit(count: int, start: int, end: int) -> None:
         )
 
 
+def format_tag_name(name: str) -> str:
+    """Quote literal punctuation or operator names without changing the API tag."""
+    normalized = normalize_tag_name(name)
+    if (
+        not has_valid_internal_parentheses(normalized)
+        or normalized in QUERY_OPERATOR_NAMES
+        or any(character in normalized for character in '\\"')
+    ):
+        return json.dumps(normalized, ensure_ascii=False)
+    return normalized
+
+
 def _format_node(node: QueryNode, parent_precedence: int) -> str:
     if isinstance(node, TagNode):
-        text = node.name
+        text = format_tag_name(node.name)
         precedence = 4
     elif isinstance(node, NotNode):
         text = f"NOT {_format_node(node.operand, 3)}"

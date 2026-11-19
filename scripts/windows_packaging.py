@@ -104,6 +104,7 @@ QML_FILES = (
     "ImageViewer.qml",
     "QueryEditorPanel.qml",
     "TagPickerPanel.qml",
+    "WorkSearchBar.qml",
     "QueryFilterPanel.qml",
     "QueryStatusBar.qml",
     "HistoryPanel.qml",
@@ -116,7 +117,7 @@ REQUIRED_PLUGIN_FILES = (
     ("imageformats", "qjpeg.dll"),
     ("imageformats", "qwebp.dll"),
 )
-TAG_RESOURCE_FILES = ("official_tags.json", "tag_translations.sqlite3", "tag_translations.LICENSE.txt", "tag_translations.reviewed.json")
+TAG_RESOURCE_FILES = ("official_tags.json", "official_tag_catalog.sqlite3", "tag_translations.sqlite3", "tag_translations.LICENSE.txt", "tag_translations.reviewed.json")
 ALLOWED_QML_DIRECT_MODULE_DIRECTORIES = frozenset(
     {"qtqml", "qtquick"}
 )

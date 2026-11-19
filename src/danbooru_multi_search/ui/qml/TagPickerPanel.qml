@@ -2,156 +2,182 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-ColumnLayout {
-    id: panel
+Dialog {
+    id: library
+    objectName: "tagLibrary"
     required property QtObject theme
     required property var picker
-    required property string group
-    property bool initialized: false
-    spacing: 6
-    Component.onCompleted: {
-        initialized = true
-        if (visible) picker.resumeLookup()
-    }
-    onVisibleChanged: {
-        if (initialized && picker) {
-            if (visible) picker.resumeLookup()
-            else picker.stopLookup()
-        }
-    }
+    parent: Overlay.overlay
+    anchors.centerIn: parent
+    width: Math.min(1120, parent ? parent.width - 32 : 1000)
+    height: Math.min(760, parent ? parent.height - 32 : 660)
+    modal: true
+    padding: 20
+    title: qsTr("标签库")
+    onAboutToShow: picker.resumeLookup()
+    onAboutToHide: picker.stopLookup()
+    background: Rectangle { color: theme.panel; border.color: theme.borderStrong; radius: theme.radius }
 
-    RowLayout {
-        Layout.fillWidth: true
-        ActionButton {
-            objectName: "pickTagsTab"; Layout.fillWidth: true
-            text: qsTr("选择标签"); checked: picker.category !== "favorites"
-            onClicked: picker.setCategory(catalog.currentValue || "general")
-        }
-        ActionButton {
-            objectName: "favoriteTagsTab"; Layout.fillWidth: true
-            text: qsTr("已收藏标签"); checked: picker.category === "favorites"
-            onClicked: picker.setCategory("favorites")
-        }
-    }
-    RowLayout {
-        Layout.fillWidth: true
-        TextField {
-            objectName: "tagPickerFilter"; Layout.fillWidth: true; Layout.minimumWidth: 0
-            text: picker.searchText; placeholderText: qsTr("搜索标签或中文译名")
-            onTextEdited: picker.setSearchText(text)
-        }
-        ComboBox {
-            id: catalog; objectName: "tagPickerCategory"; visible: picker.category !== "favorites"
-            textRole: "label"; valueRole: "key"
-            model: [{key:"general",label:qsTr("普通")},{key:"artist",label:qsTr("画师")},
-                    {key:"character",label:qsTr("角色")},{key:"copyright",label:qsTr("作品系列")}]
-            currentIndex: Math.max(0, model.findIndex(row => row.key === picker.category))
-            onActivated: picker.setCategory(currentValue)
-        }
-    }
-    RowLayout {
-        Layout.fillWidth: true
-        visible: picker.category === "general"
-        Label { text: qsTr("标签范围"); color: theme.secondaryText }
-        ComboBox {
-            objectName: "tagPickerScope"
+    contentItem: ColumnLayout {
+        spacing: 10
+        Flow {
             Layout.fillWidth: true
-            textRole: "label"; valueRole: "key"
-            model: [{key: "all", label: qsTr("全部标签")},
-                    {key: "general", label: qsTr("全年龄作品用过")},
-                    {key: "adult", label: qsTr("成人向作品用过")}]
-            currentIndex: Math.max(0, model.findIndex(row => row.key === picker.scope))
-            onActivated: picker.setScope(currentValue)
-        }
-    }
-    Label {
-        objectName: "tagPickerSource"; Layout.fillWidth: true
-        visible: text.length > 0
-        text: picker.sourceText; color: theme.mutedText; font.pixelSize: 12
-        wrapMode: Text.Wrap; textFormat: Text.PlainText
-    }
-    ListView {
-        id: choices; objectName: "tagPickerRows"
-        Layout.fillWidth: true; Layout.preferredHeight: Math.min(200, Math.max(48, contentHeight))
-        clip: true; spacing: 2; model: picker.rows
-        ScrollBar.vertical: ScrollBar {}
-        delegate: RowLayout {
-            id: choice
-            required property var modelData
-            width: choices.width; spacing: 4
-            ItemDelegate {
-                objectName: "chooseTag_" + choice.modelData.key
-                Layout.fillWidth: true; Layout.minimumWidth: 0
-                enabled: picker.simpleEditable
-                highlighted: choice.modelData.selected
-                text: choice.modelData.displayText
-                implicitHeight: Math.max(44, implicitContentHeight + topPadding + bottomPadding)
-                contentItem: Column {
-                    Label {
-                        width: parent.width; wrapMode: Text.WrapAnywhere; textFormat: Text.PlainText
-                        color: choice.modelData.selected ? theme.accentText : theme.text
-                        text: (choice.modelData.selected ? "✓  " : "") + choice.modelData.displayText
-                    }
-                    Label {
-                        id: aliases
-                        objectName: "tagAliases_" + choice.modelData.key
-                        width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText
-                        visible: text.length > 0; color: theme.mutedText; font.pixelSize: 11
-                        text: {
-                            const row = choice.modelData
-                            const details = []
-                            if (row.source === "local") details.push(qsTr("本地 CSV"))
-                            if (row.source === "gallery") details.push(qsTr("当前画廊"))
-                            if (row.source === "favorite" && picker.category !== "favorites")
-                                details.push(qsTr("本机收藏"))
-                            if (row.aliasDisplayText) details.push(qsTr("站点别名：%1").arg(row.aliasDisplayText))
-                            return details.join(" · ")
-                        }
-                    }
+            spacing: 6
+            Repeater {
+                model: [{key: "general", name: qsTr("普通标签")}, {key: "all_ages", name: qsTr("全年龄")},
+                        {key: "adult", name: qsTr("R18 成人向")}, {key: "copyright", name: qsTr("系列名称")},
+                        {key: "character", name: qsTr("角色名称")}, {key: "artist", name: qsTr("画师")},
+                        {key: "favorites", name: qsTr("已收藏")}]
+                ActionButton {
+                    required property var modelData
+                    objectName: "tagSection_" + modelData.key
+                    checked: picker.section === modelData.key
+                    text: modelData.name
+                    onClicked: picker.setSection(modelData.key)
                 }
-                ToolTip.visible: hovered && aliases.truncated
-                ToolTip.text: aliases.text
-                property var pressedAction: null
-                onPressed: pressedAction = {name: choice.modelData.name, group: panel.group}
-                onClicked: if (pressedAction && pressedAction.name === choice.modelData.name) picker.toggleTag(pressedAction.name, pressedAction.group)
             }
-            ToolButton {
-                objectName: "starTag_" + choice.modelData.key
-                text: choice.modelData.favorite ? "★" : "☆"
-                Accessible.name: (choice.modelData.favorite ? qsTr("取消收藏 ") : qsTr("收藏 ")) + choice.modelData.displayText
-                property var pressedAction: null
-                onPressed: pressedAction = {name: choice.modelData.name, desired: !choice.modelData.favorite}
-                onClicked: if (pressedAction && pressedAction.name === choice.modelData.name) picker.setFavorite(pressedAction.name, pressedAction.desired)
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            TextField {
+                objectName: "tagPickerFilter"; Layout.fillWidth: true
+                text: picker.searchText; placeholderText: qsTr("在当前分类中筛选标签或中文译名")
+                onTextEdited: picker.setSearchText(text)
+            }
+            Label { text: qsTr("手动加入查询条件"); color: theme.secondaryText }
+            ComboBox {
+                id: groupMode; objectName: "tagGroupMode"
+                textRole: "label"; valueRole: "key"
+                model: [{key: "all", label: qsTr("全部包含")}, {key: "any", label: qsTr("包含任一")},
+                        {key: "exclude", label: qsTr("排除")}]
             }
         }
         Label {
-            anchors.centerIn: parent; visible: !choices.count; color: theme.mutedText
-            text: picker.lookupBusy ? qsTr("正在搜索站点标签…")
-                                    : picker.category === "favorites" ? qsTr("没有符合条件的收藏标签") : qsTr("没有符合条件的标签")
+            objectName: "tagPickerSource"; Layout.fillWidth: true
+            text: picker.sourceText; color: theme.secondaryText
+            wrapMode: Text.Wrap; textFormat: Text.PlainText
         }
-    }
-    ActionButton { visible: picker.hasMore; text: qsTr("更多标签"); flat: true; onClicked: picker.showMore() }
-    Label { Layout.fillWidth: true; visible: picker.noticeText.length > 0; text: picker.noticeText; wrapMode: Text.Wrap; color: theme.warning }
-    ActionButton { objectName: "retryTagLookup"; visible: picker.canRetryLookup; text: qsTr("重新加载站点标签"); onClicked: picker.retryLookup() }
-    Flow {
-        Layout.fillWidth: true; visible: picker.selectedRows.length > 0; spacing: 4
-        Repeater {
-            model: picker.selectedRows
-            ActionButton {
-                id: chip
+        Label {
+            Layout.fillWidth: true; visible: !picker.simpleEditable
+            text: qsTr("当前手写条件需要在高级编辑器中修改。")
+            wrapMode: Text.Wrap; color: theme.warning
+        }
+        GridView {
+            id: choices
+            objectName: "tagPickerRows"
+            Layout.fillWidth: true; Layout.fillHeight: true
+            clip: true; model: picker.rows
+            property string viewKey: picker.section + "\n" + picker.searchText
+            property real savedY: 0
+            cellWidth: width / Math.max(1, Math.floor(width / 242))
+            cellHeight: 80
+            boundsBehavior: Flickable.StopAtBounds
+            onViewKeyChanged: { savedY = 0; positionViewAtBeginning() }
+            onMovementEnded: savedY = contentY - originY
+            onModelChanged: {
+                const key = viewKey
+                Qt.callLater(function() {
+                    if (choices.viewKey === key && !choices.moving)
+                        choices.contentY = choices.originY + Math.max(0, Math.min(choices.savedY, choices.contentHeight - choices.height))
+                })
+            }
+            ScrollBar.vertical: ScrollBar {
+                onPressedChanged: if (!pressed) choices.savedY = choices.contentY - choices.originY
+            }
+            delegate: Item {
+                id: choice
                 required property var modelData
-                objectName: "selectedTag_" + modelData.key
-                width: Math.min(implicitWidth, parent.width); flat: true
-                text: (modelData.group === "exclude" ? qsTr("排除 ") : modelData.group === "any" ? qsTr("任一 ") : "") + modelData.displayText + "  ×"
-                Accessible.name: qsTr("移除 ") + modelData.displayText
-                implicitHeight: Math.max(theme.controlHeight, implicitContentHeight + topPadding + bottomPadding)
-                contentItem: Label {
-                    text: chip.text; color: theme.text; textFormat: Text.PlainText; wrapMode: Text.WrapAnywhere
-                    horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                width: choices.cellWidth; height: choices.cellHeight
+                Rectangle {
+                    anchors.fill: parent; anchors.margins: 3
+                    color: choice.modelData.selected ? theme.selected : theme.card
+                    border.color: choice.modelData.selected ? theme.accent : theme.border
+                    radius: theme.smallRadius
+                    RowLayout {
+                        anchors.fill: parent; anchors.margins: 4; spacing: 1
+                        ItemDelegate {
+                            id: selectTag
+                            objectName: "chooseTag_" + choice.modelData.key
+                            Layout.fillWidth: true; Layout.fillHeight: true; Layout.minimumWidth: 0
+                            text: choice.modelData.displayText
+                            enabled: picker.simpleEditable
+                            Accessible.name: (choice.modelData.selected ? qsTr("已加入搜索 ") : qsTr("加入搜索 ")) + text
+                            contentItem: Column {
+                                spacing: 2
+                                Label {
+                                    width: parent.width; textFormat: Text.PlainText; wrapMode: Text.WrapAnywhere
+                                    maximumLineCount: 2; elide: Text.ElideRight
+                                    text: (choice.modelData.selected ? "✓ " : "") + selectTag.text
+                                    color: choice.modelData.selected ? theme.accentText : theme.text
+                                }
+                                Label {
+                                    id: aliases; objectName: "tagAliases_" + choice.modelData.key
+                                    width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText
+                                    visible: text.length > 0; color: theme.mutedText; font.pixelSize: 11
+                                    text: {
+                                        const row = choice.modelData
+                                        const parts = []
+                                        if (row.source === "local") parts.push(qsTr("本地 CSV"))
+                                        if (row.source === "gallery") parts.push(qsTr("当前画廊"))
+                                        if (row.source === "favorite" && picker.section !== "favorites") parts.push(qsTr("本机收藏"))
+                                        if (row.aliasDisplayText) parts.push(qsTr("站点别名：%1").arg(row.aliasDisplayText))
+                                        return parts.join(" · ")
+                                    }
+                                }
+                            }
+                            background: Rectangle { color: selectTag.hovered ? theme.raised : "transparent"; radius: theme.smallRadius }
+                            ToolTip.visible: hovered
+                            ToolTip.text: aliases.text ? text + "\n" + aliases.text : text
+                            property var pressedAction: null
+                            onPressed: {
+                                choices.savedY = choices.contentY - choices.originY
+                                pressedAction = {key: choice.modelData.name, group: groupMode.currentValue}
+                            }
+                            onClicked: if (pressedAction && pressedAction.key === choice.modelData.name) picker.toggleTag(pressedAction.key, pressedAction.group)
+                        }
+                        ToolButton {
+                            objectName: "starTag_" + choice.modelData.key
+                            text: choice.modelData.favorite ? "★" : "☆"
+                            Accessible.name: (choice.modelData.favorite ? qsTr("取消收藏 ") : qsTr("收藏 ")) + choice.modelData.displayText
+                            property var pressedAction: null
+                            onPressed: {
+                                choices.savedY = choices.contentY - choices.originY
+                                pressedAction = {key: choice.modelData.name, desired: !choice.modelData.favorite}
+                            }
+                            onClicked: if (pressedAction && pressedAction.key === choice.modelData.name) picker.setFavorite(pressedAction.key, pressedAction.desired)
+                        }
+                    }
                 }
-                property string pressedName: ""
-                onPressed: pressedName = modelData.name
-                onClicked: if (pressedName === modelData.name) picker.removeTag(pressedName)
+            }
+            Label {
+                anchors.centerIn: parent; visible: choices.count === 0
+                color: theme.secondaryText
+                text: picker.lookupBusy ? qsTr("正在加载标签…")
+                      : picker.section === "favorites" ? qsTr("暂无符合条件的收藏标签") : qsTr("暂无符合条件的标签")
+            }
+        }
+        Label {
+            Layout.fillWidth: true; visible: picker.noticeText.length > 0
+            text: picker.noticeText; textFormat: Text.PlainText; wrapMode: Text.Wrap; color: theme.warning
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            ActionButton {
+                objectName: "moreLibraryTags"; visible: picker.hasMore; enabled: !picker.lookupBusy
+                text: qsTr("更多标签")
+                onClicked: { choices.savedY = choices.contentY - choices.originY; picker.showMore() }
+            }
+            ActionButton {
+                objectName: "extendRatingTags"; visible: picker.section === "all_ages" || picker.section === "adult"
+                enabled: picker.canExtendRating; text: qsTr("从站点补充标签")
+                onClicked: { choices.savedY = 0; choices.positionViewAtBeginning(); picker.extendRating() }
+            }
+            ActionButton { objectName: "retryTagLookup"; visible: picker.canRetryLookup; text: qsTr("重新加载"); onClicked: picker.retryLookup() }
+            Item { Layout.fillWidth: true }
+            Label { text: qsTr("已选 %1 个标签").arg(picker.selectedRows.length); color: theme.secondaryText }
+            ActionButton {
+                objectName: "closeTagLibrary"; text: qsTr("完成"); primary: true
+                onClicked: library.close()
             }
         }
     }

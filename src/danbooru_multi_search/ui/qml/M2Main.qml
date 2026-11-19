@@ -50,6 +50,7 @@ ApplicationWindow {
         onImportTagsRequested: tagCsvDialog.open()
         theme: root.theme
     }
+    TagPickerPanel { id: tagLibrary; picker: tagPicker; theme: root.theme }
     EaglePanel { id: eaglePanel; controller: eagleController; theme: root.theme }
     EagleImportDialog {
         id: eagleImportDialog
@@ -686,7 +687,7 @@ ApplicationWindow {
                     ActionButton {
                         objectName: "openQueryDrawerButton"
                         visible: root.compactLayout
-                        text: qsTr("选择标签")
+                        text: qsTr("查询选项")
                         onClicked: queryDrawer.open()
                     }
                     ColumnLayout {
@@ -709,7 +710,7 @@ ApplicationWindow {
                                      ? searchController.galleryExpression
                                      : searchController.galleryMode === "rank"
                                        ? qsTr("近期热门") : qsTr("最新作品"))
-                                  : qsTr("作品浏览 · 输入标签，发现喜欢的作品")
+                                  : qsTr("作品浏览")
                             color: theme.mutedText
                             elide: Text.ElideRight
                         }
@@ -738,6 +739,17 @@ ApplicationWindow {
                             text: qsTr("设置")
                             onClicked: appearancePanel.open()
                         }
+                    }
+                }
+
+                WorkSearchBar {
+                    Layout.fillWidth: true
+                    theme: root.theme
+                    picker: tagPicker
+                    controller: searchController
+                    onLibraryRequested: {
+                        tagSuggestionController.closeSuggestions()
+                        tagLibrary.open()
                     }
                 }
 
@@ -867,7 +879,7 @@ ApplicationWindow {
                             objectName: "galleryEmptyState"
                             Layout.fillWidth: true
                             text: searchController.queryState === "idle"
-                                  ? qsTr("从一个标签开始探索")
+                                  ? qsTr("搜索作品")
                                   : queryStatus.emptyStateText
                             color: searchController.queryState === "failed"
                                    ? theme.error : theme.text
@@ -879,20 +891,11 @@ ApplicationWindow {
                         Label {
                             Layout.fillWidth: true
                             visible: searchController.queryState === "idle"
-                            text: root.compactLayout
-                                  ? qsTr("打开标签列表，选择标签后搜索作品。")
-                                  : qsTr("在左侧选择标签后搜索，也可以查看近期热门或最新作品。")
+                            text: qsTr("输入搜索词后按回车，或点选下方的相似标签。")
                             color: theme.mutedText
                             horizontalAlignment: Text.AlignHCenter
                             wrapMode: Text.Wrap
                             lineHeight: 1.4
-                        }
-                        ActionButton {
-                            Layout.alignment: Qt.AlignHCenter
-                            visible: root.compactLayout
-                                     && searchController.queryState === "idle"
-                            text: qsTr("选择标签")
-                            onClicked: queryDrawer.open()
                         }
                     }
                 }

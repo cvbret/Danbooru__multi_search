@@ -8,7 +8,7 @@ from dataclasses import replace
 from PySide6.QtCore import QObject, Signal
 
 from danbooru_multi_search.app.tag_suggestions import TagSuggestionService
-from danbooru_multi_search.danbooru.tags import CATALOG_PAGE_SIZE, TagCatalogRequest
+from danbooru_multi_search.danbooru.tags import CATALOG_PAGE_SIZE, RatingTagPage, TagCatalogRequest
 from danbooru_multi_search.danbooru.tag_types import TagSuggestion, merge_tag_aliases
 
 
@@ -31,6 +31,9 @@ class TagDirectory(QObject):
         self._dictionary_offset: int | None = None
         self._request: TagCatalogRequest | None = None
         self._next_offset: int | None = None
+        self.rating_records: dict[str, dict[str, TagSuggestion]] = {"general": {}, "adult": {}}
+        self._rating_pages = {"general": 1, "adult": 1}
+        self._rating_cursors: dict[str, int | None] = {"general": None, "adult": None}
         lookup.catalogPageReceived.connect(self._accept)
         lookup.viewChanged.connect(self.statusChanged)
         lookup.remoteStateChanged.connect(self.statusChanged)
@@ -94,6 +97,15 @@ class TagDirectory(QObject):
         if self.visible and self.error and not self.busy:
             self._dispatch(self._request)
 
+    def can_extend_rating(self, scope: str) -> bool:
+        return (self.visible and not self.lookup.closed and self._request is None
+                and 1 <= self._rating_pages.get(scope, 0) <= 1000)
+
+    def extend_rating(self, scope: str) -> None:
+        if self.can_extend_rating(scope):
+            self._dispatch(TagCatalogRequest(0, self._rating_pages[scope], rating_scope=scope,
+                                             before_id=self._rating_cursors[scope]))
+
     def _dispatch(self, request: TagCatalogRequest) -> None:
         generation = self.lookup.invalidate_request()
         if not self.visible or not self.lookup.is_current_request(generation):
@@ -119,10 +131,23 @@ class TagDirectory(QObject):
         else:
             self._dictionary_offset = self._next_offset
 
-    def _accept(self, generation: int, request: TagCatalogRequest, records: tuple[TagSuggestion, ...]) -> None:
+    def _accept(self, generation: int, request: TagCatalogRequest, records: tuple[TagSuggestion, ...] | RatingTagPage) -> None:
         if not self.visible or request is not self._request or not self.lookup.is_current_request(generation):
             return
         self._request = None
+        if isinstance(records, RatingTagPage):
+            scope = request.rating_scope
+            known = self.lookup.translation_store.catalog.by_names(tag.name for tag in records.tags)
+            earlier = self.rating_records[scope]
+            additions = {tag.name: known.get(tag.name, tag) for tag in records.tags if tag.name not in earlier}
+            self.rating_records[scope] = additions | earlier
+            cursor = records.next_before_id
+            more = cursor is not None and (request.before_id is None or cursor < request.before_id)
+            self._rating_pages[scope] = request.page + 1 if more else 0
+            self._rating_cursors[scope] = cursor
+            self.changed.emit()
+            self.statusChanged.emit()
+            return
         self.received = True
         for item in records:
             if item.category == request.category and (not request.names or item.name in request.names):

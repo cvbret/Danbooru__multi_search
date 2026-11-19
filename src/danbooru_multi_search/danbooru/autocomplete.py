@@ -14,6 +14,7 @@ from danbooru_multi_search.danbooru.tag_types import (
 from danbooru_multi_search.danbooru.tag_syntax import (
     QUERY_OPERATOR_NAMES,
     TagSyntaxError,
+    has_valid_internal_parentheses,
     normalize_tag_fragment,
     normalize_tag_name,
 )
@@ -125,6 +126,8 @@ def replace_active_tag_fragment(
         normalized_tag = normalize_tag_name(tag_name)
     except TagSyntaxError:
         return TagReplacement(text, cursor, False, False)
+    if normalized_tag in QUERY_OPERATOR_NAMES or not has_valid_internal_parentheses(normalized_tag):
+        return TagReplacement(text, cursor, False, False)
 
     replaced = text[: context.start] + normalized_tag + text[context.end :]
     new_cursor = context.start + len(normalized_tag)
@@ -132,7 +135,9 @@ def replace_active_tag_fragment(
         return TagReplacement(text, cursor, False, False)
     try:
         for token in replaced.split():
-            normalize_tag_name(token)
+            normalized = normalize_tag_name(token)
+            if normalized in QUERY_OPERATOR_NAMES or not has_valid_internal_parentheses(normalized):
+                raise TagSyntaxError("invalid_tag", "Unsupported plain search syntax.")
     except TagSyntaxError:
         should_search = False
     else:
@@ -182,7 +187,8 @@ def replace_query_tag_fragment(
     if context.is_empty:
         return TagReplacement(text, cursor, False, False)
     try:
-        normalized_tag = normalize_tag_name(tag_name)
+        from danbooru_multi_search.danbooru.query_language import format_tag_name
+        normalized_tag = format_tag_name(tag_name)
     except (TagSyntaxError, TypeError):
         return TagReplacement(text, cursor, False, False)
 

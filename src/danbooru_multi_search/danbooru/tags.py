@@ -51,6 +51,18 @@ class TagCatalogRequest:
     page: int
     term: str = ""
     names: tuple[str, ...] = ()
+    rating_scope: str = ""
+    before_id: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class RatingTagPage:
+    tags: tuple[TagSuggestion, ...]
+    next_before_id: int | None
+
+
+_RATINGS = {"general": "g", "adult": "e"}
+_POST_TAG_FIELDS = {"tag_string_general": 0, "tag_string_artist": 1, "tag_string_character": 4, "tag_string_copyright": 3}
 
 
 def build_tags_request(
@@ -70,8 +82,21 @@ def build_tags_request(
 
 def build_catalog_request(base_url: str, catalog: TagCatalogRequest, timeout_ms: int = DEFAULT_TIMEOUT_MS) -> QNetworkRequest:
     """Request tag metadata from one bounded, popularity-ordered Danbooru page."""
-    if catalog.category not in {0, 1, 3, 4} or type(catalog.page) is not int or not 1 <= catalog.page <= 1000:
+    if type(catalog.page) is not int or not 1 <= catalog.page <= 1000:
         raise ValueError("标签分类或页码无效。")
+    if catalog.rating_scope:
+        if catalog.rating_scope not in _RATINGS or (catalog.before_id is not None and
+                (type(catalog.before_id) is not int or catalog.before_id <= 0)):
+            raise ValueError("分级作品标签的范围或页码无效。")
+        query = QUrlQuery()
+        query.addQueryItem("only", ",".join(("id", "rating", *_POST_TAG_FIELDS)))
+        query.addQueryItem("tags", "rating:" + _RATINGS[catalog.rating_scope])
+        query.addQueryItem("limit", str(CATALOG_PAGE_SIZE))
+        if catalog.before_id is not None:
+            query.addQueryItem("page", f"b{catalog.before_id}")
+        return _metadata_request(base_url, "posts", query, timeout_ms)
+    if catalog.category not in {0, 1, 3, 4}:
+        raise ValueError("标签分类无效。")
     if len(catalog.names) > CATALOG_PAGE_SIZE or any("," in name for name in catalog.names):
         raise ValueError("标签名称核对范围无效。")
     term = catalog.term.strip()
@@ -86,14 +111,6 @@ def _tag_request(
     base_url: str, fragment: str, category: int | None, page: int, limit: int, timeout_ms: int,
     *, catalog: TagCatalogRequest | None = None,
 ) -> QNetworkRequest:
-    endpoint = QUrl(f"{base_url.rstrip('/')}/tags.json")
-    if (
-        not endpoint.isValid()
-        or endpoint.scheme() not in {"http", "https"}
-        or not endpoint.host()
-    ):
-        raise ValueError("Danbooru base URL must be a valid HTTP or HTTPS URL.")
-
     query = QUrlQuery()
     if catalog is not None:
         query.addQueryItem("only", "name,category,post_count,wiki_page[other_names],artist[other_names]")
@@ -113,6 +130,13 @@ def _tag_request(
     query.addQueryItem("search[order]", "count")
     query.addQueryItem("page", str(page))
     query.addQueryItem("limit", str(limit))
+    return _metadata_request(base_url, "tags", query, timeout_ms)
+
+
+def _metadata_request(base_url: str, resource: str, query: QUrlQuery, timeout_ms: int) -> QNetworkRequest:
+    endpoint = QUrl(f"{base_url.rstrip('/')}/{resource}.json")
+    if not endpoint.isValid() or endpoint.scheme() not in {"http", "https"} or not endpoint.host():
+        raise ValueError("Danbooru base URL must be a valid HTTP or HTTPS URL.")
     # Rails decodes a literal '+' in the query string as a space.
     endpoint.setQuery(query.toString(QUrl.ComponentFormattingOption.FullyEncoded).replace("+", "%2B"))
 
@@ -127,6 +151,19 @@ def _tag_request(
 def parse_tags_response(payload: bytes, *, catalog: bool = False) -> tuple[TagSuggestion, ...]:
     """Strictly parse the fields used from a Danbooru tag response."""
 
+    raw = _response_array(payload)
+    if catalog and len(raw) > CATALOG_PAGE_SIZE:
+        raise TagParseError("Danbooru 返回的标签数量超过本页上限。")
+
+    suggestions: list[TagSuggestion] = []
+    for index, item in enumerate(raw):
+        if not isinstance(item, Mapping):
+            raise TagParseError(f"Tag at index {index} must be a JSON object.")
+        suggestions.append(_parse_tag(item, index, catalog=catalog))
+    return tuple(suggestions)
+
+
+def _response_array(payload: bytes) -> list:
     try:
         raw = json.loads(payload, parse_constant=_reject_json_constant)
     except (
@@ -139,15 +176,29 @@ def parse_tags_response(payload: bytes, *, catalog: bool = False) -> tuple[TagSu
 
     if not isinstance(raw, list):
         raise TagParseError("Danbooru tag response root must be a JSON array.")
-    if catalog and len(raw) > CATALOG_PAGE_SIZE:
-        raise TagParseError("Danbooru 返回的标签数量超过本页上限。")
+    return raw
 
-    suggestions: list[TagSuggestion] = []
-    for index, item in enumerate(raw):
-        if not isinstance(item, Mapping):
-            raise TagParseError(f"Tag at index {index} must be a JSON object.")
-        suggestions.append(_parse_tag(item, index, catalog=catalog))
-    return tuple(suggestions)
+
+def _rating_page(payload: bytes, scope: str) -> RatingTagPage:
+    posts = _response_array(payload)
+    if len(posts) > CATALOG_PAGE_SIZE:
+        raise TagParseError("分级作品标签超过本页请求数量。")
+    tags = {}
+    ids = []
+    for post in posts:
+        if not isinstance(post, dict) or type(post.get("id")) is not int or post["id"] <= 0:
+            raise TagParseError("分级作品标签缺少有效的作品编号。")
+        ids.append(post["id"])
+        if post.get("rating") != _RATINGS[scope]:
+            continue
+        for field, category in _POST_TAG_FIELDS.items():
+            names = post.get(field, "")
+            if not isinstance(names, str):
+                raise TagParseError("分级作品标签格式无效。")
+            for name in names.split():
+                if name.isprintable():
+                    tags[name] = TagSuggestion(name, category=category)
+    return RatingTagPage(tuple(tags.values()), min(ids) if len(posts) == CATALOG_PAGE_SIZE else None)
 
 
 def _reject_json_constant(value: str) -> None:
@@ -217,6 +268,7 @@ class QtTagsRequestAttempt(QObject):
         *,
         maximum_bytes: int = MAX_TAG_RESPONSE_BYTES,
         catalog: bool = False,
+        rating_scope: str = "",
     ) -> None:
         super().__init__(parent)
         if maximum_bytes <= 0 or isinstance(maximum_bytes, bool):
@@ -224,6 +276,7 @@ class QtTagsRequestAttempt(QObject):
         self._completion: Callable[[TaskAttemptResult], None] | None = completion
         self._maximum_bytes = maximum_bytes
         self._catalog = catalog
+        self._rating_scope = rating_scope
         self._payload = bytearray()
         self._reply: QNetworkReply | None = manager.get(request)
         self._finishing = False
@@ -330,7 +383,8 @@ class QtTagsRequestAttempt(QObject):
             )
         else:
             try:
-                suggestions = parse_tags_response(bytes(self._payload), catalog=self._catalog)
+                suggestions = (_rating_page(bytes(self._payload), self._rating_scope) if self._rating_scope else
+                               parse_tags_response(bytes(self._payload), catalog=self._catalog))
             except TagParseError as exc:
                 result = TaskAttemptResult.failure(
                     str(exc),

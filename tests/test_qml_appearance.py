@@ -305,11 +305,12 @@ def test_query_input_precedes_actions_and_advanced_controls_start_collapsed(tmp_
         root.setWidth(1280)
         root.setHeight(820)
         APPLICATION.processEvents()
-        query_input = root.findChild(QObject, "tagPickerFilter")
+        query_input = root.findChild(QObject, "workSearchInput")
         search = root.findChild(QObject, "searchButton")
         toggle = root.findChild(QObject, "advancedConditionsToggle")
         status = root.findChild(QObject, "queryStatusBar")
-        assert query_input.isVisible() and root.findChild(QObject, "favoriteTagsTab").isVisible()
+        assert query_input.isVisible() and root.findChild(QObject, "openTagLibraryButton").isVisible()
+        assert not root.findChild(QObject, "tagLibrary").property("opened")
         assert search.property("highlighted") is True
         assert toggle.property("checked") is False
         assert status.property("visible") is False

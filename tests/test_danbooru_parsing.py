@@ -235,7 +235,7 @@ def test_parse_rejects_invalid_or_oversized_source():
     ("field_name", "value"),
     [
         ("tag_string_artist", 3),
-        ("tag_string_artist", "猫"),
+        ("tag_string_artist", "猫\u200b"),
         ("tag_string_artist", "cat\tdog"),
         ("tag_string_artist", "cat\ndog"),
         ("tag_string_artist", "cat\x00dog"),
