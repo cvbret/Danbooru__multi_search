@@ -35,6 +35,13 @@ Rectangle {
     required property string fileExtension
     required property string mediaLabel
     property int thumbnailRebuildToken: 0
+    property bool resumeThumbnail: false
+    ImageRetryBinding {
+        id: thumbnailRetry
+        policy: card.cacheController
+        onReload: if (card.visible && card.mediaActive) card.rebuildThumbnail()
+        onStopped: { card.thumbnailFailed = true; card.thumbnailLoading = false }
+    }
     property bool thumbnailFailed: false
     property string thumbnailFailureReason: ""
     property bool thumbnailLoading: false
@@ -68,15 +75,23 @@ Rectangle {
             const action = cacheController
                 .decodeSuccessActionForGeneration(
                     url, cacheGeneration)
+            if (action === "transportError") {
+                handleThumbnailStatus(token, url, cacheGeneration, Image.Error)
+                return
+            }
+            thumbnailRetry.reset()
             thumbnailFailed = action !== "accepted"
         } else if (status === Image.Error) {
             thumbnailLoading = false
-            const finalUrl = cacheController.finalUrlFor(url)
-            const action = cacheController
-                .decodeFailureActionForGeneration(
-                    url, finalUrl, cacheGeneration)
+            if (!visible || !mediaActive) {
+                resumeThumbnail = true
+                return
+            }
+            const action = thumbnailRetry.failure(url, cacheGeneration)
             if (action === "retry")
                 rebuildThumbnail()
+            else if (action === "waiting")
+                thumbnailFailed = false
             else {
                 if (action === "failed") {
                     thumbnailFailureReason = cacheController.imageFailureText(url, cacheGeneration)
@@ -96,8 +111,19 @@ Rectangle {
     }
 
     Component.onCompleted: rebuildThumbnail()
-    onPreviewUrlChanged: rebuildThumbnail()
-    onMediaActiveChanged: rebuildThumbnail()
+    onPreviewUrlChanged: { resumeThumbnail = false; thumbnailRetry.reset(); rebuildThumbnail() }
+    onMediaActiveChanged: { resumeThumbnail = false; thumbnailRetry.reset(); rebuildThumbnail() }
+    onVisibleChanged: {
+        if (!visible && thumbnailRetry.ticket) {
+            resumeThumbnail = true
+            ++thumbnailRebuildToken
+            thumbnailLoader.active = false
+            thumbnailRetry.reset()
+        } else if (visible && resumeThumbnail && mediaActive) {
+            resumeThumbnail = false
+            rebuildThumbnail()
+        }
+    }
     Component.onDestruction: {
         ++thumbnailRebuildToken
         thumbnailLoader.active = false
@@ -206,6 +232,7 @@ Rectangle {
     Loader {
         id: thumbnailLoader
         objectName: "thumbnailLoader_" + card.postKey
+        visible: !thumbnailRetry.message.length
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
@@ -232,7 +259,8 @@ Rectangle {
                 frozenToken = card.thumbnailRebuildToken
                 frozenCacheGeneration = cacheController.cacheGeneration
                 frozenUrl = card.previewUrl
-                source = frozenUrl
+                cache = thumbnailRetry.source.length > 0
+                source = thumbnailRetry.source || frozenUrl
             }
             onStatusChanged: card.handleThumbnailStatus(
                 frozenToken,
@@ -245,8 +273,15 @@ Rectangle {
 
     BusyIndicator {
         anchors.centerIn: thumbnailLoader
-        running: card.thumbnailLoading
+        running: card.thumbnailLoading && !thumbnailRetry.message.length
         visible: running
+    }
+    Label {
+        objectName: "thumbnailRetryStatus_" + card.postKey
+        anchors.centerIn: thumbnailLoader
+        visible: text.length > 0
+        text: thumbnailRetry.message
+        color: theme.secondaryText
     }
 
     Rectangle {

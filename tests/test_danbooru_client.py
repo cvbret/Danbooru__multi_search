@@ -245,7 +245,7 @@ def test_controller_reports_transfer_timeout(local_http_server):
         json.dumps([_post_mapping()]).encode("utf-8"),
         delay=0.25,
     )
-    controller = DanbooruSearchController(server.base_url, timeout_ms=30)
+    controller = DanbooruSearchController(server.base_url, timeout_ms=30, queue_config=TaskQueueConfig(max_retries=0))
 
     outcome = _wait_for_outcome(controller)
 
@@ -256,7 +256,7 @@ def test_controller_reports_transfer_timeout(local_http_server):
 
 def test_controller_reports_network_errors(local_http_server):
     server = local_http_server(b"", disconnect=True)
-    controller = DanbooruSearchController(server.base_url, timeout_ms=500)
+    controller = DanbooruSearchController(server.base_url, timeout_ms=500, queue_config=TaskQueueConfig(max_retries=0))
 
     outcome = _wait_for_outcome(controller)
 

@@ -18,7 +18,8 @@ from PySide6.QtNetwork import (
 )
 from PySide6.QtQml import QQmlNetworkAccessManagerFactory
 from danbooru_multi_search.danbooru.download import configure_media_request
-from danbooru_multi_search.danbooru.http_diagnostics import read_reply_diagnostics
+from danbooru_multi_search.danbooru.http_diagnostics import ReplyDiagnostics, read_reply_diagnostics
+from danbooru_multi_search.ui.image_retry import ImageRetrySchedule
 from danbooru_multi_search.ui.protected_image_cache import ProtectedImageDiskCache, ProtectionProvider
 
 
@@ -135,6 +136,8 @@ class ImageCacheController(QObject):
     cacheCleared = Signal(bool, str)
     requestFinished = Signal()
     generationChanged = Signal()
+    retryDue = Signal(int, int, str)
+    retryStopped = Signal(int)
 
     def __init__(
         self,
@@ -168,7 +171,10 @@ class ImageCacheController(QObject):
         self._automatic_reload_attempted: set[bytes] = set()
         self._automatic_reload_suppressed: set[bytes] = set()
         self._known_final_urls: dict[bytes, QUrl] = {}
-        self._image_failures: OrderedDict[bytes, str] = OrderedDict()
+        self._image_failures: OrderedDict[bytes, tuple[str, ReplyDiagnostics]] = OrderedDict()
+        self._retry_schedule = ImageRetrySchedule(self)
+        self._retry_schedule.due.connect(self.retryDue)
+        self._retry_schedule.stopped.connect(self.retryStopped)
         self._usage_refresh_pending = False
         self._usage_timer = QTimer(self)
         self._usage_timer.setSingleShot(True)
@@ -274,7 +280,22 @@ class ImageCacheController(QObject):
     def imageFailureText(self, url: str, generation: int) -> str:
         if not self.response_generation_is_current(generation):
             return ""
-        return self._image_failures.get(cache_key(url), "")
+        failure = self._image_failures.get(cache_key(url))
+        return failure[0] if failure else ""
+
+    @Slot(str, int, int, int, result="QVariantMap")
+    def waitForImageRetry(self, url: str, generation: int, ticket: int, round_seen: int) -> dict:
+        if not self.response_generation_is_current(generation):
+            return {}
+        key = cache_key(url)
+        failure = self._image_failures.get(key)
+        if failure is None or not failure[1].retryable_get:
+            return {}
+        return self._retry_schedule.wait(key, failure[1].retry_after, ticket, round_seen)
+
+    @Slot(int)
+    def releaseImageRetry(self, ticket: int) -> None:
+        self._retry_schedule.release(ticket)
 
     def remember_image_response(self, original: QUrl, reply: QNetworkReply) -> None:
         """Keep recent transport diagnostics for QML, which exposes only Image.Error."""
@@ -294,7 +315,7 @@ class ImageCacheController(QObject):
             }.get(facts.network_error, f"图片网络请求失败（{facts.network_error.name}）")
         else:
             return
-        self._image_failures[key] = reason
+        self._image_failures[key] = reason, facts
         if len(self._image_failures) > 256:
             self._image_failures.popitem(last=False)
 
@@ -338,6 +359,7 @@ class ImageCacheController(QObject):
 
         result = self.remove_entries(original, final)
         if not self._closed and _is_remote_cache_url(original):
+            self._retry_schedule.cancel(cache_key(original))
             self._image_failures.pop(cache_key(original), None)
             self._automatic_reload_suppressed.discard(cache_key(original))
             self._always_network.add(cache_key(original))
@@ -373,9 +395,12 @@ class ImageCacheController(QObject):
             and _is_remote_cache_url(original)
         ):
             return "stopped"
-        self.remove_entries(original, final)
         if key in self._automatic_reload_suppressed:
             return "stopped"
+        failure = self._image_failures.get(key)
+        if failure is not None:
+            return "transient" if failure[1].retryable_get else "failed"
+        self.remove_entries(original, final)
         if (
             not _is_remote_cache_url(original)
             or key in self._automatic_reload_attempted
@@ -428,6 +453,9 @@ class ImageCacheController(QObject):
             return "stopped"
         if key in self._automatic_reload_suppressed:
             return "stopped"
+        if key in self._image_failures:
+            # AnimatedImage may decode the body of an HTTP error as an image.
+            return "transportError"
         self.report_decode_success(original)
         return "accepted"
 
@@ -511,6 +539,7 @@ class ImageCacheController(QObject):
         self._generation += 1
         self.generationChanged.emit()
         self._clearing = True
+        self._retry_schedule.clear()
         for manager in tuple(self._managers):
             self._automatic_reload_suppressed.update(
                 manager.active_remote_cache_keys()
@@ -548,6 +577,7 @@ class ImageCacheController(QObject):
         if self._closed:
             return
         self._closed = True
+        self._retry_schedule.clear()
         self._generation += 1
         self.generationChanged.emit()
         self._usage_timer.stop()
@@ -584,6 +614,8 @@ class ImageNetworkAccessManager(QNetworkAccessManager):
         prepared = QNetworkRequest(request)
         original_url = normalized_cache_url(prepared.url())
         if operation == QNetworkAccessManager.Operation.GetOperation and _is_remote_cache_url(original_url):
+            if prepared.url().fragment().startswith("dms-image-retry-"):
+                prepared.setUrl(original_url)
             configure_media_request(prepared)
         if self._controller.closed:
             prepared.setAttribute(

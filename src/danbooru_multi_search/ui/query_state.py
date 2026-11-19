@@ -28,6 +28,7 @@ from danbooru_multi_search.danbooru.query_definition import (
 )
 from danbooru_multi_search.danbooru.query_types import (
     ACTIVE_EXECUTION_STATES,
+    DEFAULT_ACTIVE_TIME_LIMIT_SECONDS,
     DEFAULT_EXECUTION_PAGE_SIZE,
     GALLERY_PAGE_SIZE,
     MAX_BRANCH_PAGE_LIMIT,
@@ -224,6 +225,10 @@ class M2QueryBridgeController(QObject):
     @Property(str, constant=True)
     def timeZoneId(self) -> str:
         return bytes(self._time_zone.id()).decode("utf-8", errors="replace")
+
+    @Property(float, constant=True)
+    def maximumActiveTimeSeconds(self) -> float:
+        return DEFAULT_ACTIVE_TIME_LIMIT_SECONDS
 
     @Property(int, notify=stateChanged)
     def currentOperationId(self) -> int:

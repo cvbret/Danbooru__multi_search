@@ -261,6 +261,7 @@ class _QtDownloadAttempt(QObject):
                 error_code=DownloadErrorKind.HTTP,
                 http_status=http_status,
                 retry_after=diagnostics.retry_after,
+                retryable=diagnostics.retryable_get,
             )
         elif diagnostics.failure_kind is not None:
             if diagnostics.failure_kind == "timeout":
@@ -273,6 +274,7 @@ class _QtDownloadAttempt(QObject):
                 message,
                 error_code=error_code,
                 http_status=http_status,
+                retryable=diagnostics.retryable_get,
             )
         elif self._hooks.require_media_response and not self._media_response(reply):
             result = TaskAttemptResult.failure(

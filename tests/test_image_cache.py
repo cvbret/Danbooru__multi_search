@@ -882,7 +882,7 @@ def test_qml_thumbnail_decode_failure_retries_once_and_manual_retry_is_local(
     try:
         assert _wait_until(
             lambda: len(first_server.paths) == 2
-            and len(second_server.paths) == 2
+            and len(second_server.paths) == 1
         )
         gallery_grid = root.findChild(QObject, "galleryGrid")
         gallery_grid.setProperty("currentIndex", 0)
@@ -911,7 +911,7 @@ def test_qml_thumbnail_decode_failure_retries_once_and_manual_retry_is_local(
         assert _wait_until(lambda: len(first_server.paths) == 3)
         time.sleep(0.1)
         APPLICATION.processEvents()
-        assert len(second_server.paths) == 2
+        assert len(second_server.paths) == 1
         assert second_error.property("visible") is True
     finally:
         APPLICATION.aboutToQuit.emit()

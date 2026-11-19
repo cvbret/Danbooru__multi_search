@@ -159,11 +159,13 @@ class _QtPoolRequestAttempt(QObject):
             result = TaskAttemptResult.failure(
                 f"作品池请求返回 HTTP {status}。",
                 error_code="http", http_status=status, retry_after=diagnostics.retry_after,
+                retryable=diagnostics.retryable_get,
             )
         elif diagnostics.failure_kind is not None:
             code = diagnostics.failure_kind
             result = TaskAttemptResult.failure(
                 f"作品池请求失败：{diagnostics.network_error_text}", error_code=code, http_status=status,
+                retryable=diagnostics.retryable_get,
             )
         else:
             try:

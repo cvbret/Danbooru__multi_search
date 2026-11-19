@@ -184,18 +184,25 @@ def test_load_notification_starting_new_query_never_submits_old_next_page(galler
     assert bridge.queryState == "complete"
 
 
-def test_paused_page_and_history_are_durable_before_and_after_close(tmp_path):
+@pytest.mark.parametrize("time_limit", [None, "60", "12.5"])
+def test_paused_page_and_history_are_durable_before_and_after_close(tmp_path, time_limit):
     from test_checkpoint_controller import build, close
     from test_query_controller import _post
 
     values = build(tmp_path)
     harness, _database, history, _shared, bridge, repository, _checkpoints, _session = values
     form = bridge.draftFormValues
+    assert form["activeTimeLimitSeconds"] == "180" and bridge.maximumActiveTimeSeconds == 180
+    if time_limit is not None:
+        form["activeTimeLimitSeconds"] = time_limit
     form["pageSize"] = "2"
     assert bridge.updateDraftForm(form) and bridge.executeLatest()
     harness.dispatch()
     harness.succeed((_post(2, "cat"), _post(1, "cat")))
     saved = repository.get_for_history(history.latest_query().id)
+    expected = float(time_limit or "180")
+    assert history.latest_query().definition.limits.active_time_limit_seconds == expected
+    assert saved.checkpoint.execution.limits.active_time_limit_seconds == expected
     assert saved.checkpoint.execution.state is QueryExecutionState.PARTIAL_PAUSED
     assert not saved.checkpoint.execution.active
     close(values)

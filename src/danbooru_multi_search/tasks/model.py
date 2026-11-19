@@ -91,12 +91,15 @@ class TaskRecord:
 
 @dataclass(frozen=True, slots=True)
 class TaskAttemptResult:
+    """One attempt; explicit replay permission overrides legacy 429/503 retries."""
+
     succeeded: bool
     value: Any = None
     error: str | None = None
     error_code: str | None = None
     http_status: int | None = None
     retry_after: str | None = None
+    retryable: bool | None = None
 
     @classmethod
     def success(
@@ -115,6 +118,7 @@ class TaskAttemptResult:
         error_code: str | None = None,
         http_status: int | None = None,
         retry_after: str | None = None,
+        retryable: bool | None = None,
     ) -> TaskAttemptResult:
         return cls(
             succeeded=False,
@@ -122,6 +126,7 @@ class TaskAttemptResult:
             error_code=error_code,
             http_status=http_status,
             retry_after=retry_after,
+            retryable=retryable,
         )
 
 

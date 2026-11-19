@@ -15,6 +15,7 @@ from danbooru_multi_search.core.downloads import (
     DownloadItemSnapshot, DownloadRequest, DownloadTaskState,
 )
 from danbooru_multi_search.danbooru.download import DownloadAttemptHooks, build_media_request, start_media_download_attempt
+from danbooru_multi_search.danbooru.client import DEFAULT_TIMEOUT_MS
 from danbooru_multi_search.danbooru.models import DanbooruPost
 from danbooru_multi_search.storage.download_files import commit_file, discard_owned_partial, partial_path, resolve_destination, target_key
 from danbooru_multi_search.storage.downloads import DownloadRepository
@@ -45,7 +46,7 @@ class PersistentDownloadManager(QObject):
         network_manager: QNetworkAccessManager,
         *,
         scheduler: Scheduler | None = None,
-        timeout_ms: int = 15000,
+        timeout_ms: int = DEFAULT_TIMEOUT_MS,
         maximum_bytes: int = DEFAULT_MAX_DOWNLOAD_BYTES,
         parent: QObject | None = None,
     ) -> None:

@@ -13,10 +13,7 @@ from danbooru_multi_search.tasks.model import (
     TaskRecord,
     TaskState,
 )
-from danbooru_multi_search.tasks.retry import (
-    RETRYABLE_HTTP_STATUSES,
-    bounded_retry_delay,
-)
+from danbooru_multi_search.tasks.retry import bounded_retry_delay
 from danbooru_multi_search.tasks.scheduling import Clock, ScheduledCall, Scheduler
 
 
@@ -27,6 +24,7 @@ class Abortable(Protocol):
 AttemptCallback = Callable[[TaskAttemptResult], None]
 TaskStarter = Callable[[int, AttemptCallback], Abortable | None]
 TaskCompletionCallback = Callable[[TaskFinalResult], None]
+_MAX_DISPATCH_DELAY_SECONDS = 24 * 60 * 60
 
 
 class TaskQueueFullError(RuntimeError):
@@ -45,8 +43,8 @@ class TaskQueueConfig:
     metadata_concurrency: int = 2
     media_concurrency: int = 4
     minimum_interval_seconds: float = 0.25
-    max_retries: int = 2
-    base_backoff_seconds: float = 0.5
+    max_retries: int = 3
+    base_backoff_seconds: float = 2.0
     maximum_retry_delay_seconds: float = 30.0
 
     def __post_init__(self) -> None:
@@ -214,7 +212,9 @@ class BoundedTaskQueue:
     def _schedule_dispatch(self, delay_seconds: float) -> None:
         if self._shutdown or not self._pending:
             return
-        delay = max(0.0, delay_seconds)
+        # Keep the task's original ready_at, but wake in timer-safe chunks.
+        # Qt's millisecond timer range is smaller than a valid Retry-After.
+        delay = min(_MAX_DISPATCH_DELAY_SECONDS, max(0.0, delay_seconds))
         due_at = self._clock.monotonic() + delay
         if (
             self._dispatch_call is not None
@@ -369,7 +369,9 @@ class BoundedTaskQueue:
             self._request_dispatch()
             return
 
-        retryable = result.http_status in RETRYABLE_HTTP_STATUSES
+        # New GET attempts opt in using transport facts. Unmarked callers keep
+        # the original 429/503 contract; generic network/file errors are not retried.
+        retryable = result.retryable if result.retryable is not None else result.http_status in {429, 503}
         if retryable and record.attempts <= self.config.max_retries:
             retry_number = record.attempts
             delay = bounded_retry_delay(

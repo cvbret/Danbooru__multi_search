@@ -199,7 +199,7 @@ def test_transfer_timeout_and_network_failure_have_stable_errors(
     slow_server = local_http_server(b"image", delay=0.2)
     timeout_controller = DanbooruDownloadController(
         timeout_ms=20,
-        queue_config=TaskQueueConfig(minimum_interval_seconds=0),
+        queue_config=TaskQueueConfig(minimum_interval_seconds=0, max_retries=0),
     )
 
     timeout_outcome = _wait_for_download(
@@ -211,7 +211,7 @@ def test_transfer_timeout_and_network_failure_have_stable_errors(
     disconnected_server = local_http_server(b"", disconnect=True)
     network_controller = DanbooruDownloadController(
         timeout_ms=500,
-        queue_config=TaskQueueConfig(minimum_interval_seconds=0),
+        queue_config=TaskQueueConfig(minimum_interval_seconds=0, max_retries=0),
     )
     network_outcome = _wait_for_download(
         network_controller,

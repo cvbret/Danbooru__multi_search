@@ -7,6 +7,20 @@ from typing import Literal
 
 from PySide6.QtNetwork import QNetworkReply, QNetworkRequest
 
+from danbooru_multi_search.tasks.retry import RETRYABLE_HTTP_STATUSES
+
+
+_TRANSIENT_ERRORS = frozenset({
+    QNetworkReply.NetworkError.ConnectionRefusedError,
+    QNetworkReply.NetworkError.RemoteHostClosedError,
+    QNetworkReply.NetworkError.HostNotFoundError,
+    QNetworkReply.NetworkError.TimeoutError,
+    QNetworkReply.NetworkError.TemporaryNetworkFailureError,
+    QNetworkReply.NetworkError.NetworkSessionFailedError,
+    QNetworkReply.NetworkError.ProxyConnectionClosedError,
+    QNetworkReply.NetworkError.ProxyTimeoutError,
+})
+
 
 @dataclass(frozen=True, slots=True)
 class ReplyDiagnostics:
@@ -14,6 +28,24 @@ class ReplyDiagnostics:
     network_error: QNetworkReply.NetworkError
     network_error_text: str
     retry_after: str | None
+
+    @property
+    def retryable_get(self) -> bool:
+        """Whether this failure permits a safe GET replay, never a write replay.
+
+        Cancellation, TLS/authentication, protocol and unspecified errors remain
+        final. Explicit abort is distinct from Qt's transfer TimeoutError.
+        """
+        if self.network_error in {
+            QNetworkReply.NetworkError.OperationCanceledError,
+            QNetworkReply.NetworkError.SslHandshakeFailedError,
+            QNetworkReply.NetworkError.AuthenticationRequiredError,
+            QNetworkReply.NetworkError.ProxyAuthenticationRequiredError,
+        }:
+            return False
+        if self.failure_kind == "http":
+            return self.http_status in RETRYABLE_HTTP_STATUSES
+        return self.network_error in _TRANSIENT_ERRORS
 
     @property
     def failure_kind(self) -> Literal["http", "timeout", "network"] | None:

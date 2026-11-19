@@ -336,6 +336,10 @@ def test_network_errors_keep_reason(harness, error, expected):
     value.service.fetch_pool(1)
     value.scheduler.run_ready()
     reply.finish()
+    retried = FakeReply(error=error, status=None)
+    value.manager.replies.append(retried)
+    value.scheduler.advance(2)
+    retried.finish()
     assert value.outcomes[0].error_code == expected
 
 

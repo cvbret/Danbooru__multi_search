@@ -39,7 +39,7 @@ USER_AGENT = (
     "DanbooruMultiSearch/0.1.0 "
     "(https://github.com/cvbret/Danbooru__multi_search)"
 )
-DEFAULT_TIMEOUT_MS = 10_000
+DEFAULT_TIMEOUT_MS = 30_000
 PostsResponseParser = Callable[[bytes], tuple[DanbooruPost, ...] | ParsedPostsPage]
 
 
@@ -169,6 +169,7 @@ class QtPostsRequestAttempt(QObject):
                 error_code=RequestErrorKind.HTTP,
                 http_status=http_status,
                 retry_after=diagnostics.retry_after,
+                retryable=diagnostics.retryable_get,
             )
         elif diagnostics.failure_kind is not None:
             if diagnostics.failure_kind == "timeout":
@@ -181,6 +182,7 @@ class QtPostsRequestAttempt(QObject):
                 message,
                 error_code=error_code,
                 http_status=http_status,
+                retryable=diagnostics.retryable_get,
             )
         else:
             try:

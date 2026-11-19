@@ -102,6 +102,7 @@ QML_FILES = (
     "PoolReaderItem.qml",
     "PoolMembershipPanel.qml",
     "ImageViewer.qml",
+    "ImageRetryBinding.qml",
     "QueryEditorPanel.qml",
     "TagPickerPanel.qml",
     "WorkSearchBar.qml",

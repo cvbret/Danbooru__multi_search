@@ -79,6 +79,7 @@ Rectangle {
                 Layout.fillWidth: true
                 text: {
                     const count = qsTr("已显示 %1 张").arg(controller.visibleCount)
+                    if (controller.queryState === "retry_wait") return count + qsTr(" · 等待自动重试")
                     if (statusBar.active) return count + qsTr(" · 正在加载")
                     if (controller.canRetry || controller.queryState === "failed") return count + qsTr(" · 加载失败")
                     if (controller.queryState === "partial_limited") return count + qsTr(" · 已达到查询上限")

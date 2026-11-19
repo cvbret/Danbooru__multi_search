@@ -11,6 +11,13 @@ Item {
     property int candidateGeneration: 0
     property int candidateAttempt: 0
     property int mediaRebuildToken: 0
+    readonly property string retryMessage: transportRetry.message
+    ImageRetryBinding {
+        id: transportRetry
+        policy: imageCacheController
+        onReload: viewer.retryDecodedCandidate(viewer.candidateGeneration, viewer.candidateAttempt, viewer.candidateUrl)
+        onStopped: viewer.stopCandidate(viewer.candidateGeneration, viewer.candidateAttempt, viewer.candidateUrl)
+    }
     property real intrinsicWidth: 0
     property real intrinsicHeight: 0
     property real zoomScale: 1.0
@@ -31,6 +38,7 @@ Item {
                 && candidateGeneration === generation
                 && candidateAttempt === attempt)
             return
+        transportRetry.reset()
         ++mediaRebuildToken
         mediaLoader.active = false
         candidateUrl = url
@@ -50,6 +58,7 @@ Item {
     }
 
     function clearMedia() {
+        transportRetry.reset()
         ++mediaRebuildToken
         mediaLoader.active = false
         candidateUrl = ""
@@ -85,12 +94,7 @@ Item {
                 || attempt !== candidateAttempt
                 || url !== candidateUrl)
             return
-        const finalUrl = imageCacheController.finalUrlFor(url)
-        const action = imageCacheController.decodeFailureActionForGeneration(
-            url,
-            finalUrl,
-            cacheGeneration
-        )
+        const action = transportRetry.failure(url, cacheGeneration)
         if (action === "retry") {
             retryDecodedCandidate(generation, attempt, url)
             return
@@ -228,6 +232,7 @@ Item {
                 id: mediaLoader
                 objectName: "detailMediaLoader"
                 active: false
+                visible: !transportRetry.message.length
                 asynchronous: false
                 x: viewer.imageOffsetX
                 y: viewer.imageOffsetY
@@ -271,25 +276,30 @@ Item {
             fillMode: Image.Stretch
 
             property int frozenGeneration: 0
+            property int frozenToken: -1
             property int frozenAttempt: 0
             property int frozenCacheGeneration: 0
             property string frozenUrl: ""
 
             Component.onCompleted: {
                 frozenGeneration = viewer.candidateGeneration
+                frozenToken = viewer.mediaRebuildToken
                 frozenAttempt = viewer.candidateAttempt
                 frozenCacheGeneration = imageCacheController.cacheGeneration
                 frozenUrl = viewer.candidateUrl
-                source = frozenUrl
+                cache = transportRetry.source.length > 0
+                source = transportRetry.source || frozenUrl
             }
 
             onStatusChanged: {
+                if (frozenToken !== viewer.mediaRebuildToken) return
                 if (status === Image.Ready) {
                     const action = imageCacheController.decodeSuccessActionForGeneration(
                         frozenUrl,
                         frozenCacheGeneration
                     )
                     if (action === "accepted") {
+                        transportRetry.reset()
                         viewer.candidateSucceeded(
                             frozenGeneration,
                             frozenAttempt,
@@ -297,6 +307,8 @@ Item {
                             sourceSize.width > 0 ? sourceSize.width : implicitWidth,
                             sourceSize.height > 0 ? sourceSize.height : implicitHeight
                         )
+                    } else if (action === "transportError") {
+                        viewer.handleDecodeFailure(frozenGeneration, frozenAttempt, frozenUrl, frozenCacheGeneration)
                     } else if (action === "stopped") {
                         viewer.stopCandidate(
                             frozenGeneration,
@@ -326,28 +338,33 @@ Item {
             cache: false
             asynchronous: true
             fillMode: Image.Stretch
-            playing: status === Image.Ready && viewer.visible
+            playing: status === Image.Ready && viewer.visible && !transportRetry.message.length
 
             property int frozenGeneration: 0
+            property int frozenToken: -1
             property int frozenAttempt: 0
             property int frozenCacheGeneration: 0
             property string frozenUrl: ""
 
             Component.onCompleted: {
                 frozenGeneration = viewer.candidateGeneration
+                frozenToken = viewer.mediaRebuildToken
                 frozenAttempt = viewer.candidateAttempt
                 frozenCacheGeneration = imageCacheController.cacheGeneration
                 frozenUrl = viewer.candidateUrl
-                source = frozenUrl
+                cache = transportRetry.source.length > 0
+                source = transportRetry.source || frozenUrl
             }
 
             onStatusChanged: {
+                if (frozenToken !== viewer.mediaRebuildToken) return
                 if (status === Image.Ready) {
                     const action = imageCacheController.decodeSuccessActionForGeneration(
                         frozenUrl,
                         frozenCacheGeneration
                     )
                     if (action === "accepted") {
+                        transportRetry.reset()
                         viewer.candidateSucceeded(
                             frozenGeneration,
                             frozenAttempt,
@@ -355,6 +372,8 @@ Item {
                             sourceSize.width > 0 ? sourceSize.width : implicitWidth,
                             sourceSize.height > 0 ? sourceSize.height : implicitHeight
                         )
+                    } else if (action === "transportError") {
+                        viewer.handleDecodeFailure(frozenGeneration, frozenAttempt, frozenUrl, frozenCacheGeneration)
                     } else if (action === "stopped") {
                         viewer.stopCandidate(
                             frozenGeneration,

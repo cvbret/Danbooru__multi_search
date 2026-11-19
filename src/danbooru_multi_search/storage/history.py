@@ -207,7 +207,8 @@ class HistoryRepository:
             rating=QueryRating(rating_code),
             filter_spec=ResultFilterSpec(),
             sort_spec=ResultSortSpec(),
-            limits=QueryExecutionLimits(page_size=page_size),
+            # M1's simple-query key must still match rows converted by the v3 migration.
+            limits=QueryExecutionLimits(page_size=page_size, active_time_limit_seconds=60.0),
         )
         return self.record_accepted_definition(
             definition=definition,

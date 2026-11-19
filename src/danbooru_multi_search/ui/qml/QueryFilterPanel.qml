@@ -462,7 +462,7 @@ Item {
                     onTextEdited: panel.setValue("branchPageLimit", text)
                 }
 
-                Label { text: qsTr("活动时间上限（秒）") ; color: theme.mutedText }
+                Label { text: qsTr("累计活动时间（最多 %1 秒）").arg(panel.controller.maximumActiveTimeSeconds); color: theme.mutedText }
                 TextField {
                     objectName: "activeTimeLimitInput"
                     Layout.fillWidth: true

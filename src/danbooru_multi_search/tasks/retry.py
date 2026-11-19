@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
+import math
 
 
-RETRYABLE_HTTP_STATUSES = frozenset({429, 503})
+RETRYABLE_HTTP_STATUSES = frozenset({408, 429, 500, 502, 503, 504})
 
 
 def parse_retry_after(
@@ -22,8 +23,9 @@ def parse_retry_after(
     if not normalized:
         return None
 
-    if normalized.isdigit():
-        return float(normalized)
+    if normalized.isascii() and normalized.isdigit():
+        seconds = float(normalized)
+        return seconds if math.isfinite(seconds) else None
 
     try:
         parsed = parsedate_to_datetime(normalized)

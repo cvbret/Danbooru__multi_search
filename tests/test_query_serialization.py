@@ -317,7 +317,8 @@ def test_noncanonical_fraction_duration_time_and_array_are_rejected():
             decode_query_definition(_canonical_json(variant))
 
 
-def test_integer_form_of_active_seconds_and_extreme_integer_are_rejected():
+@pytest.mark.parametrize("seconds", [60.0, 180.0])
+def test_integer_form_of_active_seconds_and_extreme_integer_are_rejected(seconds):
     encoded = encode_query_definition(
         GalleryQueryDefinition(
             QueryMode.STANDARD,
@@ -325,12 +326,12 @@ def test_integer_form_of_active_seconds_and_extreme_integer_are_rejected():
             QueryRating.ALL,
             ResultFilterSpec(),
             ResultSortSpec(),
-            QueryExecutionLimits(),
+            QueryExecutionLimits(active_time_limit_seconds=seconds),
         )
     )
     integer_seconds = encoded.replace(
-        '"active_time_limit_seconds":60.0',
-        '"active_time_limit_seconds":60',
+        f'"active_time_limit_seconds":{seconds}',
+        f'"active_time_limit_seconds":{int(seconds)}',
     )
     huge_integer = encoded.replace('"page_size":200', '"page_size":' + "9" * 5000)
 

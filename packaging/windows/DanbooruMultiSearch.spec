@@ -40,6 +40,7 @@ project_qml = [
     (str(qml_root / "PoolReaderItem.qml"), "danbooru_multi_search/ui/qml"),
     (str(qml_root / "PoolMembershipPanel.qml"), "danbooru_multi_search/ui/qml"),
     (str(qml_root / "ImageViewer.qml"), "danbooru_multi_search/ui/qml"),
+    (str(qml_root / "ImageRetryBinding.qml"), "danbooru_multi_search/ui/qml"),
     (str(qml_root / "QueryEditorPanel.qml"), "danbooru_multi_search/ui/qml"),
     (str(qml_root / "TagPickerPanel.qml"), "danbooru_multi_search/ui/qml"),
     (str(qml_root / "WorkSearchBar.qml"), "danbooru_multi_search/ui/qml"),

@@ -844,18 +844,58 @@ def test_callback_before_time_boundary_is_applied_but_boundary_discards_page():
     assert snapshot.branch_progress[0].successful_pages == 0
 
 
-def test_default_fifty_nine_point_nine_nine_nine_and_sixty_second_boundary():
+def test_default_active_time_accepts_before_180_seconds_and_stops_at_the_boundary():
     before = _harness(_plan("cat"))
-    before.clock.advance_only(59.999)
+    before.clock.advance_only(179.999)
     before.succeed((_post(1, "cat"),))
     assert before.executor.snapshot.state == QueryExecutionState.COMPLETE
 
     boundary = _harness(_plan("cat"))
-    boundary.clock.advance_only(60)
+    boundary.clock.advance_only(180)
     boundary.succeed((_post(2, "cat"),))
     assert boundary.executor.snapshot.state == QueryExecutionState.PARTIAL_LIMITED
     assert boundary.executor.snapshot.limit_reason == QueryLimitReason.TIME_LIMIT
     assert boundary.executor.snapshot.counts.remote_rows == 0
+
+
+def test_early_timer_wakeup_preserves_remaining_active_time():
+    harness = _harness(_plan("cat"))
+    deadline, = [call for call in harness.scheduler.calls if call.active]
+    harness.clock.advance_only(175)
+    deadline.active = False
+    deadline.callback()
+    assert harness.executor.snapshot.state is QueryExecutionState.RUNNING
+    harness.scheduler.advance(4.999)
+    assert harness.executor.snapshot.state is QueryExecutionState.RUNNING
+    harness.scheduler.advance(0.002)
+    assert harness.executor.snapshot.limit_reason is QueryLimitReason.TIME_LIMIT
+    assert harness.factory.attempts[0].abortable.abort_count == 1
+
+
+def test_default_budget_allows_three_retries_on_one_requested_page_and_keeps_previous_posts():
+    plan = _plan("cat")
+    harness = _harness(plan, auto_start=False, config=TaskQueueConfig(
+        minimum_interval_seconds=0, max_retries=3, base_backoff_seconds=2,
+    ))
+    harness.executor.set_manual_paging(True)
+    harness.executor.start(plan, QueryExecutionLimits(page_size=1))
+    harness.dispatch()
+    harness.succeed((_post(1, "cat"),))
+    harness.scheduler.advance(300)
+    assert harness.executor.load_more()
+    harness.dispatch()
+    for backoff in (2, 4, 8):
+        harness.scheduler.advance(30)
+        harness.fail("temporarily unavailable", http_status=503)
+        assert harness.executor.snapshot.state is QueryExecutionState.RETRY_WAIT
+        assert [post.id for post in harness.executor.snapshot.posts] == [1]
+        harness.scheduler.advance(backoff)
+    harness.scheduler.advance(30)
+    harness.succeed((_post(2, "cat"),))
+    assert _request_positions(harness) == [("cat", 1)] + [("cat", 2)] * 4
+    assert [post.id for post in harness.executor.snapshot.posts] == [1, 2]
+    assert harness.executor.export_checkpoint().elapsed_active_seconds == 134
+    assert harness.executor.snapshot.state is QueryExecutionState.PARTIAL_PAUSED
 
 
 def test_failure_callback_at_time_boundary_is_discarded_for_time_limit():
@@ -1549,7 +1589,7 @@ def test_synchronous_deadline_does_not_restore_a_stale_timer_handle():
 
 @pytest.mark.parametrize(
     "value",
-    [float("nan"), float("inf"), 0, -1, 60.1, 10**1000],
+    [float("nan"), float("inf"), 0, -1, 180.1, 10**1000],
 )
 def test_active_time_limit_requires_finite_positive_value_within_maximum(value):
     with pytest.raises(ValueError):

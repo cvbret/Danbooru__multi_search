@@ -303,7 +303,7 @@ Item {
 
                     Label {
                         Layout.fillWidth: true
-                        text: controller.mediaMessage
+                        text: imageViewer.retryMessage || controller.mediaMessage
                         color: controller.mediaState === "error" ? theme.error : theme.secondaryText
                         wrapMode: Text.Wrap
                     }

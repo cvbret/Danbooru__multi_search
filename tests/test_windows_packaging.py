@@ -475,6 +475,7 @@ def test_verify_onedir_requires_qml_runtime_and_plugins_in_exact_directories(
         "QueryEditorPanel.qml",
         "TagPickerPanel.qml",
         "WorkSearchBar.qml",
+        "ImageRetryBinding.qml",
         "QueryFilterPanel.qml",
         "QueryStatusBar.qml",
         "HistoryPanel.qml",

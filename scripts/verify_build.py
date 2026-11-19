@@ -48,6 +48,7 @@ EXPECTED_QML_MEMBERS = (
     "danbooru_multi_search/ui/qml/PoolReaderItem.qml",
     "danbooru_multi_search/ui/qml/PoolMembershipPanel.qml",
     "danbooru_multi_search/ui/qml/ImageViewer.qml",
+    "danbooru_multi_search/ui/qml/ImageRetryBinding.qml",
     "danbooru_multi_search/ui/qml/QueryEditorPanel.qml",
     "danbooru_multi_search/ui/qml/TagPickerPanel.qml",
     "danbooru_multi_search/ui/qml/WorkSearchBar.qml",

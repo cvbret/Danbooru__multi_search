@@ -22,6 +22,24 @@ Item {
     property int loadedGeneration: -1
     property int loadedAttempt: -1
     property string loadedUrl: ""
+    ImageRetryBinding {
+        id: transportRetry
+        policy: imageCacheController
+        onReload: {
+            if (!controller.active || controller.mode !== "continuous" || !pageItem.media
+                    || pageItem.loadedMedia !== pageItem.media || pageItem.loadedGeneration !== pageItem.media.mediaGeneration
+                    || pageItem.loadedAttempt !== pageItem.media.candidateAttempt || pageItem.loadedUrl !== pageItem.media.mediaUrl)
+                return
+            const token = ++pageItem.rebuildToken
+            picture.active = false
+            Qt.callLater(function() {
+                if (token === pageItem.rebuildToken && controller.active && controller.mode === "continuous"
+                        && pageItem.media === pageItem.loadedMedia) picture.active = true
+            })
+        }
+        onStopped: if (pageItem.loadedMedia) pageItem.loadedMedia.reportMediaStopped(
+                       pageItem.loadedGeneration, pageItem.loadedAttempt, pageItem.loadedUrl)
+    }
     objectName: "readerPage_" + pageNumber
     height: single ? viewportHeight : Math.max(180, pictureHeight + 36)
 
@@ -39,12 +57,14 @@ Item {
         const allowed = controller.active && media && media.mediaUrl.length
             && controller.mode === (single ? "single" : "continuous")
         if (single) {
+            transportRetry.reset()
             if (singleViewer.item && allowed)
                 singleViewer.item.loadCandidate(media.mediaUrl, media.mediaComponent,
                     media.mediaGeneration, media.candidateAttempt)
             else if (singleViewer.item)
                 singleViewer.item.clearMedia()
         } else if (!allowed) {
+            transportRetry.reset()
             ++rebuildToken
             picture.active = false
             loadedMedia = null
@@ -52,6 +72,7 @@ Item {
             if (loadedMedia === media && loadedGeneration === media.mediaGeneration
                     && loadedAttempt === media.candidateAttempt && loadedUrl === media.mediaUrl)
                 return
+            transportRetry.reset()
             ++rebuildToken
             picture.active = false
             loadedMedia = media
@@ -85,7 +106,7 @@ Item {
         image.frozenAttempt = media.candidateAttempt
         image.frozenUrl = media.mediaUrl
         image.frozenCache = imageCacheController.cacheGeneration
-        image.source = image.frozenUrl
+        image.source = transportRetry.source || image.frozenUrl
     }
 
     function report(image) {
@@ -95,11 +116,15 @@ Item {
                 || media.mediaUrl !== image.frozenUrl) return
         if (image.status === Image.Ready) {
             const action = imageCacheController.decodeSuccessActionForGeneration(image.frozenUrl, image.frozenCache)
-            if (action === "accepted") media.reportMediaSuccess(image.frozenGeneration, image.frozenAttempt, image.frozenUrl)
+            if (action === "accepted") {
+                transportRetry.reset()
+                media.reportMediaSuccess(image.frozenGeneration, image.frozenAttempt, image.frozenUrl)
+            }
             else if (action === "stopped") media.reportMediaStopped(image.frozenGeneration, image.frozenAttempt, image.frozenUrl)
-        } else if (image.status === Image.Error) {
-            const action = imageCacheController.decodeFailureActionForGeneration(image.frozenUrl,
-                imageCacheController.finalUrlFor(image.frozenUrl), image.frozenCache)
+            if (action !== "transportError") return
+        }
+        if (image.status === Image.Ready || image.status === Image.Error) {
+            const action = transportRetry.failure(image.frozenUrl, image.frozenCache)
             if (action === "retry") { loadedMedia = null; requestSync() }
             else if (action === "failed") media.reportMediaFailure(image.frozenGeneration, image.frozenAttempt, image.frozenUrl)
             else if (action === "stopped") media.reportMediaStopped(image.frozenGeneration, image.frozenAttempt, image.frozenUrl)
@@ -124,6 +149,7 @@ Item {
         id: picture
         objectName: "readerContinuousMedia_" + pageNumber
         active: false
+        visible: !transportRetry.message.length
         y: 36; width: pageItem.pictureWidth; height: pageItem.pictureHeight
         x: Math.max(0, (pageItem.width - width) / 2)
     }
@@ -159,14 +185,15 @@ Item {
     Label {
         anchors.centerIn: parent
         objectName: "readerPageNotice_" + pageNumber
+        readonly property string retryText: pageItem.single && singleViewer.item ? singleViewer.item.retryMessage : transportRetry.message
         width: Math.min(parent.width - 32, 600)
-        visible: !pageItem.media || !pageItem.media.mediaUrl.length || pageItem.media.restrictedFormat
+        visible: retryText.length > 0 || !pageItem.media || !pageItem.media.mediaUrl.length || pageItem.media.restrictedFormat
                  || pageItem.media.mediaState === "error" || pageItem.media.mediaState === "stopped"
-        text: row.pageState === "available"
+        text: retryText || (row.pageState === "available"
             ? (pageItem.media ? (pageItem.media.formatStatusText.length
                 ? pageItem.media.formatStatusText + qsTr("；可下载原文件查看。") : pageItem.media.mediaMessage)
                 : qsTr("在当前页附近加载图片。"))
-            : row.pageMessage || qsTr("正在读取页面……")
+            : row.pageMessage || qsTr("正在读取页面……"))
         wrapMode: Text.Wrap; horizontalAlignment: Text.AlignHCenter; color: theme.secondaryText
     }
     Component {
@@ -191,7 +218,7 @@ Item {
             property int frozenCache: 0
             property string frozenUrl: ""
             asynchronous: true; fillMode: Image.PreserveAspectFit
-            playing: pageItem.visible && controller.active
+            playing: pageItem.visible && controller.active && !transportRetry.message.length
             Component.onCompleted: pageItem.initialize(this)
             onStatusChanged: pageItem.report(this)
         }

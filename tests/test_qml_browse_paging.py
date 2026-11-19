@@ -1,6 +1,7 @@
 import json
 from urllib.parse import parse_qs, urlsplit
 
+import pytest
 from PySide6.QtCore import QPoint, QPointF, Qt
 from PySide6.QtNetwork import QNetworkAccessManager
 from PySide6.QtTest import QTest
@@ -95,6 +96,42 @@ def test_failed_next_page_retries_same_page_only_on_click(eagle_server):
         click(root, item(root, "retryButton"))
         assert wait(lambda: bridge.loadedCount == 51)
         assert [parse_qs(urlsplit(req.path).query)["page"] for req in server.requests] == [["1"],["2"],["2"]]
+    finally:
+        close_m2_qml_test_engine(engine)
+
+
+@pytest.mark.parametrize("status", [502, 503])
+def test_transient_next_page_retries_automatically_and_appends_only_once(eagle_server, status):
+    headers = {"Retry-After": "1"} if status == 503 else {}
+    server = eagle_server(_page(0, 50), ServerResponse(b"temporary", status=status, headers=headers), _page(50, 2))
+    engine, bridge = create_m2_qml_test_engine(
+        APPLICATION, danbooru_base_url=server.base_url.split("/api/")[0],
+        network_manager=QNetworkAccessManager(),
+    )
+    root = engine.rootObjects()[0]
+    inserts, resets = [], []
+    try:
+        click(root, item(root, "latestButton"))
+        assert wait(lambda: bridge.loadedCount == 50 and bridge.canLoadMore)
+        first = bridge.postsModel.posts
+        operation = bridge.currentOperationId
+        bridge.postsModel.rowsInserted.connect(lambda _parent, start, end: inserts.append((start, end)))
+        bridge.postsModel.modelReset.connect(lambda: resets.append(True))
+        click(root, item(root, "loadMoreWorksButton"))
+        assert wait(lambda: bridge.queryState == "retry_wait")
+        status = item(root, "queryStatusText")
+        assert status.isVisible() and "等待自动重试" in status.property("text")
+        assert len(server.requests) == 2 and bridge.loadedCount == 50
+        assert bridge.postsModel.posts == first and not bridge.canRetry
+        assert wait(lambda: bridge.loadedCount == 52 and bridge.queryState == "complete", 5000)
+        assert bridge.currentOperationId == operation
+        assert all(old is new for old, new in zip(first, bridge.postsModel.posts[:50], strict=True))
+        assert len({post.id for post in bridge.postsModel.posts}) == 52
+        assert inserts == [(50, 51)] and not resets
+        QTest.qWait(250)
+        assert len(server.requests) == 3
+        assert [parse_qs(urlsplit(req.path).query)["page"] for req in server.requests] == [["1"], ["2"], ["2"]]
+        assert all(parse_qs(urlsplit(req.path).query)["limit"] == ["50"] for req in server.requests)
     finally:
         close_m2_qml_test_engine(engine)
 

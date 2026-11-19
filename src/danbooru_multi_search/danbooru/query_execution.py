@@ -127,6 +127,11 @@ class _ExecutionSession:
         if self.matches is None:
             self.matches = {}
 
+    def active_seconds_at(self, moment: float) -> float:
+        if self.active_since is None:
+            return self.elapsed_active_seconds
+        return self.elapsed_active_seconds + max(0.0, moment - self.active_since)
+
 
 class DanbooruMultiBranchExecutor(QObject):
     """Execute one query plan at a time with deterministic page rotation."""
@@ -309,9 +314,7 @@ class DanbooruMultiBranchExecutor(QObject):
         return self._export_session(self._session)
 
     def _export_session(self, session: _ExecutionSession) -> ExecutionCheckpoint:
-        elapsed = session.elapsed_active_seconds
-        if session.active_since is not None:
-            elapsed += max(0.0, self._clock.monotonic() - session.active_since)
+        elapsed = session.active_seconds_at(self._clock.monotonic())
         return ExecutionCheckpoint(session.plan, session.limits, session.state, session.counts,
             tuple((session.candidates or {}).values()), tuple(session.matches or {}),
             tuple(QueryBranchProgress(i, branch.next_page, branch.successful_pages, branch.natural_end, branch.page_limited)
@@ -1001,10 +1004,8 @@ class DanbooruMultiBranchExecutor(QObject):
         self._schedule_deadline(session, remaining)
 
     def _pause_active_time(self, session: _ExecutionSession) -> None:
-        now = self._clock.monotonic()
-        if session.active_since is not None:
-            session.elapsed_active_seconds += max(0.0, now - session.active_since)
-            session.active_since = None
+        session.elapsed_active_seconds = session.active_seconds_at(self._clock.monotonic())
+        session.active_since = None
         self._cancel_deadline(session)
 
     def _stop_active_time(self, session: _ExecutionSession) -> None:
@@ -1028,6 +1029,10 @@ class DanbooruMultiBranchExecutor(QObject):
                 return
             session.deadline_pending = False
             session.deadline_call = None
+            remaining = session.limits.active_time_limit_seconds - session.active_seconds_at(self._clock.monotonic())
+            if remaining > 0:
+                self._schedule_deadline(session, remaining)
+                return
             self._terminate_limited(session, QueryLimitReason.TIME_LIMIT)
 
         call = self._scheduler.call_later(
@@ -1062,10 +1067,7 @@ class DanbooruMultiBranchExecutor(QObject):
         session: _ExecutionSession,
         moment: float,
     ) -> bool:
-        elapsed = session.elapsed_active_seconds
-        if session.active_since is not None:
-            elapsed += max(0.0, moment - session.active_since)
-        return elapsed >= session.limits.active_time_limit_seconds
+        return session.active_seconds_at(moment) >= session.limits.active_time_limit_seconds
 
     def _invalidate_active_request(
         self,
