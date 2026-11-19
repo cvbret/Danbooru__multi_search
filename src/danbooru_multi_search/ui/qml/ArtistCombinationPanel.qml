@@ -126,7 +126,10 @@ Dialog {
                     required property var modelData
                     width: ListView.view.width
                     objectName: "savedArtistChoice_" + modelData.key
-                    text: modelData.name
+                    text: {
+                        const revision = tagPicker.translationRevision
+                        return tagPicker.displayName(modelData.name)
+                    }
                     checked: modelData.selected
                     property string pressedKey: ""
                     property int pressedGeneration: -1
@@ -190,7 +193,14 @@ Dialog {
                         anchors.margins: 12
                         spacing: 8
                         Label { Layout.fillWidth: true; text: modelData.name; font.bold: true; color: theme.text; wrapMode: Text.Wrap }
-                        Label { Layout.fillWidth: true; text: modelData.modeText + " · " + modelData.artists.join("、"); color: theme.secondaryText; wrapMode: Text.WrapAnywhere }
+                        Label {
+                            Layout.fillWidth: true; color: theme.secondaryText; wrapMode: Text.WrapAnywhere
+                            textFormat: Text.PlainText
+                            text: {
+                                const revision = tagPicker.translationRevision
+                                return modelData.modeText + " · " + modelData.artists.map(name => tagPicker.displayName(name)).join("、")
+                            }
+                        }
                         Flow {
                             Layout.fillWidth: true
                             spacing: 8

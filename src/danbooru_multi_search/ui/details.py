@@ -22,6 +22,7 @@ from PySide6.QtCore import (
 from danbooru_multi_search.danbooru.models import DanbooruPost, MediaQuality
 from danbooru_multi_search.ui.post_labels import RATING_LABELS
 from danbooru_multi_search.danbooru.tag_translation import TagTranslationStore
+from danbooru_multi_search.danbooru.tag_types import format_tag_label
 
 
 _STATIC_EXTENSIONS = frozenset({"jpg", "jpeg", "png", "webp", "avif"})
@@ -72,6 +73,13 @@ class DetailTagEntry:
     @property
     def chinese_text(self) -> str:
         return "、".join(self.chinese_names) if self.chinese_names else "暂无中文名称"
+
+    def view_data(self) -> dict[str, str]:
+        return {
+            "tagName": self.name,
+            "chineseNameText": self.chinese_text,
+            "displayText": format_tag_label(self.name, self.chinese_names),
+        }
 
 
 @dataclass(frozen=True, slots=True)
@@ -269,13 +277,7 @@ class DetailTagGroupListModel(QAbstractListModel):
         values = {
             DetailTagGroupRole.GROUP_KEY: group.key,
             DetailTagGroupRole.GROUP_LABEL: group.label,
-            DetailTagGroupRole.TAG_ITEMS: [
-                {
-                    "tagName": entry.name,
-                    "chineseNameText": entry.chinese_text,
-                }
-                for entry in group.entries
-            ],
+            DetailTagGroupRole.TAG_ITEMS: [entry.view_data() for entry in group.entries],
         }
         return values[detail_role]
 
@@ -300,13 +302,7 @@ class DetailTagGroupListModel(QAbstractListModel):
         return {
             "groupKey": group.key,
             "groupLabel": group.label,
-            "tagItems": [
-                {
-                    "tagName": entry.name,
-                    "chineseNameText": entry.chinese_text,
-                }
-                for entry in group.entries
-            ],
+            "tagItems": [entry.view_data() for entry in group.entries],
         }
 
     def contains(self, tag_name: str) -> bool:

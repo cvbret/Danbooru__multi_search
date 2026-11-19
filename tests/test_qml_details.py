@@ -362,7 +362,7 @@ def test_five_tag_groups_and_open_detail_translation_refresh():
             assert empty_label.property("text") == "暂无标签"
 
         artist_button = _find_visual_item(root, "detailTag_sample_artist")
-        assert artist_button.property("text") == "sample_artist"
+        assert artist_button.property("text") == "sample_artist（暂无中文译名）"
         current_post = detail.current_post
         generation = detail.mediaGeneration
         detail.translation_store.replace_snapshot(
@@ -379,8 +379,8 @@ def test_five_tag_groups_and_open_detail_translation_refresh():
         )
 
         assert _wait_until(
-            lambda: "示例画师、另一名称"
-            in _find_visual_item(
+            lambda: "sample_artist（示例画师、另一名称）"
+            == _find_visual_item(
                 root,
                 "detailTag_sample_artist",
             ).property("text")

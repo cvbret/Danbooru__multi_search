@@ -513,14 +513,12 @@ Item {
                                             width: Math.min(implicitWidth, parent.width)
                                             contentItem: Label {
                                                 text: tagButton.text
+                                                textFormat: Text.PlainText
                                                 color: theme.text
                                                 wrapMode: Text.Wrap
                                                 horizontalAlignment: Text.AlignHCenter
                                             }
-                                            text: tagItem.chineseNameText === "暂无中文名称"
-                                                  ? tagItem.tagName
-                                                  : tagItem.tagName + " · "
-                                                    + tagItem.chineseNameText
+                                            text: tagItem.displayText
                                             onClicked: tagMenu.open()
 
                                             Menu {

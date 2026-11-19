@@ -5,6 +5,7 @@ import QtQuick.Layouts
 Rectangle {
     id: card
     required property var rowData
+    required property string tagText
     required property bool selected
     required property int actionRevision
     property QtObject theme: AppTheme {}
@@ -33,15 +34,20 @@ Rectangle {
         }
         Label { text: card.rowData.typeText; color: theme.accentText; font.bold: true }
         Label {
+            objectName: "favoriteObjectName_" + card.rowData.favoriteKey
             Layout.fillWidth: true
-            text: card.rowData.displayName
+            text: card.tagText && card.rowData.displayName === card.rowData.objectKey
+                  ? card.tagText : card.rowData.displayName
+            textFormat: Text.PlainText
             color: theme.text
             font.pixelSize: 19
             wrapMode: Text.Wrap
         }
         Label {
             Layout.fillWidth: true
-            text: card.rowData.objectKey
+            visible: !card.tagText || card.rowData.displayName !== card.rowData.objectKey
+            text: card.tagText || card.rowData.objectKey
+            textFormat: Text.PlainText
             color: theme.secondaryText
             wrapMode: Text.WrapAnywhere
         }

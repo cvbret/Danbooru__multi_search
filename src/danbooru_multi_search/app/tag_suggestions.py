@@ -25,7 +25,9 @@ from danbooru_multi_search.danbooru.tag_index import (
     TagIndexSnapshot,
     load_tag_csv,
 )
-from danbooru_multi_search.danbooru.tags import QtTagsRequestAttempt, build_tags_request
+from danbooru_multi_search.danbooru.tags import (
+    QtTagsRequestAttempt, TagCatalogRequest, build_catalog_request, build_tags_request,
+)
 from danbooru_multi_search.danbooru.tag_types import (
     DEFAULT_TAG_SUGGESTION_LIMIT,
     MAX_TAG_RESPONSE_BYTES,
@@ -102,6 +104,7 @@ class TagSuggestionService(QObject):
     """
 
     suggestionsReplaced = Signal(int, object)
+    catalogPageReceived = Signal(int, object, object)
     suggestionsCleared = Signal(int)
     viewChanged = Signal()
     remoteStateChanged = Signal()
@@ -157,6 +160,7 @@ class TagSuggestionService(QObject):
         self._local_suggestions: tuple[TagSuggestion, ...] = ()
         self._fragment: str | None = None
         self._category: int | None = None
+        self._catalog: TagCatalogRequest | None = None
         self._remote_busy = False
         self._notice_text = ""
         self._import_generation = 0
@@ -217,6 +221,7 @@ class TagSuggestionService(QObject):
         if self.closed or not self.is_current_request(generation):
             return
         self._fragment = fragment
+        self._catalog = None
         self._category = category
         self._notice_text = ""
         if not fragment:
@@ -246,6 +251,17 @@ class TagSuggestionService(QObject):
                 return
             self._timer.start()
             self.remoteStateChanged.emit()
+
+    def browse(self, request: TagCatalogRequest, *, generation: int) -> None:
+        """Load an official directory page using the same cancellable metadata queue as completion."""
+        if self.closed or not self.is_current_request(generation):
+            return
+        self._catalog = request
+        self._fragment = request.term
+        self._notice_text = ""
+        if not self._requests_disabled:
+            self._timer.start()
+        self.remoteStateChanged.emit()
 
     def begin_import(self) -> int:
         """Replace and wait for the previous import before URL validation."""
@@ -323,16 +339,16 @@ class TagSuggestionService(QObject):
     def _start_remote_request(self) -> None:
         generation = self._request_generation
         fragment = self._fragment
+        catalog = self._catalog
         self.remoteStateChanged.emit()
         if (
             generation != self._request_generation
             or self._requests_disabled
-            or not fragment
-            or not fragment.isascii()
+            or (catalog is None and (not fragment or not fragment.isascii()))
         ):
             return
         try:
-            request = build_tags_request(
+            request = build_catalog_request(self._base_url, catalog, self._timeout_ms) if catalog else build_tags_request(
                 self._base_url,
                 fragment,
                 timeout_ms=self._timeout_ms,
@@ -359,6 +375,7 @@ class TagSuggestionService(QObject):
                 completion,
                 self,
                 maximum_bytes=MAX_TAG_RESPONSE_BYTES,
+                catalog=catalog is not None,
             )
 
         def state_changed(record: TaskRecord) -> None:
@@ -437,6 +454,13 @@ class TagSuggestionService(QObject):
         ):
             self._notice_text = "远程标签建议返回了无法识别的数据。"
             self.viewChanged.emit()
+            return
+
+        if self._catalog is not None:
+            self._notice_text = ""
+            self.catalogPageReceived.emit(generation, self._catalog, remote)
+            if self.is_current_request(generation):
+                self.viewChanged.emit()
             return
 
         merged = merge_tag_suggestions(

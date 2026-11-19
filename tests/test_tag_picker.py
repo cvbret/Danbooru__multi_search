@@ -1,3 +1,4 @@
+import json
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
@@ -17,7 +18,12 @@ from tests.test_tag_autocomplete import FakeNetworkManager, FakeReply, _wait_unt
 
 
 @pytest.fixture
-def browser(tmp_path):
+def browser(tmp_path, monkeypatch, request):
+    snapshot = tuple(TagSuggestion(name, category=code) for name, code in (
+        ("sky", 0), ("flower", 0), ("hatsune_miku", 4), ("touhou", 3),
+    )) + (TagSuggestion("kantoku", category=1, other_names=("kantoku_5th", "カントク", "5年目の放課後")),)
+    snapshot += tuple(TagSuggestion(f"cached_{i}", category=0) for i in range(getattr(request, "param", 0)))
+    monkeypatch.setattr("danbooru_multi_search.ui.tag_picker.load_official_tags", lambda: snapshot)
     repository, favorites = build(tmp_path)
     network = FakeNetworkManager([])
     service = TagSuggestionService(
@@ -33,7 +39,7 @@ def browser(tmp_path):
         favorites.shutdown()
 
 
-def test_fresh_install_browses_four_categories_and_combines_checked_tags_without_requests(browser):
+def test_snapshot_browses_four_categories_and_combines_checked_tags_before_network_use(browser):
     picker, service, _, _, _, network = browser
     assert not picker.selectedRows and not picker.expression
     for category, tag in (("general", "sky"), ("artist", "kantoku"), ("character", "hatsune_miku"), ("copyright", "touhou")):
@@ -52,23 +58,44 @@ def test_fresh_install_browses_four_categories_and_combines_checked_tags_without
     assert not service.debounce_pending and not network.requests
 
 
-def test_gallery_and_csv_tags_can_be_browsed_paged_and_found_by_chinese_alias(browser):
-    picker, service, gallery, _, _, network = browser
+def test_local_tags_need_official_confirmation_but_saved_tags_remain_available(browser):
+    picker, service, gallery, favorites, _, network = browser
     gallery.set_posts((post(),))
+    assert favorites.set_tag("saved_fixture", FavoriteTagCategory.ARTIST, True, guard=lambda: True)
     picker.setCategory("artist")
-    assert "sample_artist" in [row["name"] for row in picker.rows]
-    records = tuple(TagSuggestion(f"csv_{i:03d}", (f"画师{i}",), category=1) for i in range(100))
+    records = (TagSuggestion("kantoku", ("本地译名",), category=1),) + tuple(
+        TagSuggestion(f"csv_{i:03d}", ("个人用语",), category=1) for i in range(30)
+    )
     service.translation_store.replace_snapshot(TagIndexSnapshot.build(records))
-    assert picker.hasMore
-    first = len(picker.rows)
-    picker.showMore()
-    assert len(picker.rows) > first
-    picker.setSearchText("画师99")
-    assert [(row["name"], row["chinese"]) for row in picker.rows] == [("csv_099", "画师99")]
-    assert picker.toggleTag("csv_099", "all")
-    picker.setCategory("general")
-    assert not picker.rows and picker.selectedRows[0]["name"] == "csv_099"
-    assert not service.debounce_pending and not network.requests
+    assert [r["name"] for r in picker.rows] == ["kantoku"]
+    assert "本地译名" in picker.rows[0]["chinese"]
+    rejected = FakeReply(b"[]")
+    network.replies.append(rejected)
+    picker.setSearchText("csv_")
+    assert not picker.rows
+    picker.resumeLookup()
+    assert _wait_until(lambda: len(network.requests) == 1)
+    rejected.finish()
+    assert not picker.rows and not picker.hasMore and not picker.toggleTag("csv_000", "all")
+    picker.setCategory("favorites")
+    picker.setSearchText("")
+    assert [r["name"] for r in picker.rows] == ["saved_fixture"]
+
+
+def test_live_artist_preserves_snapshot_signature_and_wiki_alias(browser):
+    picker, _, _, _, _, network = browser
+    live = FakeReply(json.dumps([{
+        "name": "kantoku", "category": 1, "post_count": 50,
+        "artist": {"other_names": []}, "wiki_page": {"other_names": ["wiki alias", "カントク"]},
+    }]).encode())
+    network.replies.append(live)
+    picker.setCategory("artist")
+    picker.resumeLookup()
+    assert _wait_until(lambda: len(network.requests) == 1)
+    live.finish()
+    row = picker.rows[0]
+    assert row["source"] == "site" and row["postCount"] == 50
+    assert row["otherNames"] == ["カントク", "5年目の放課後", "wiki alias", "kantoku_5th"]
 
 
 def test_picker_and_existing_collection_use_same_persisted_stars(browser):
@@ -94,6 +121,7 @@ def test_english_lookup_for_unlisted_artist_uses_category_and_cancels_stale_repl
     manager.replies.extend([stale, reply])
     picker.setCategory("artist")
     picker.setSearchText("sta")
+    picker.resumeLookup()
     assert _wait_until(lambda: len(manager.requests) == 1)
     picker.setSearchText("fresh")
     assert stale.abort_count == 1
@@ -111,6 +139,132 @@ def test_english_lookup_for_unlisted_artist_uses_category_and_cancels_stale_repl
     assert not service.debounce_pending
     picker.resumeLookup()
     assert service.debounce_pending
+
+
+def test_opened_directory_reads_real_pages_in_order_and_deduplicates_changed_rank(browser):
+    picker, _, _, _, _, network = browser
+    page = [{"name": f"official_{n}", "category": 0, "post_count": 1000-n} for n in range(24)]
+    first = FakeReply(json.dumps(page).encode())
+    second = FakeReply(json.dumps([page[-1], {"name": "new_tag", "category": 0, "post_count": 4}]).encode())
+    network.replies.extend([first, second])
+    assert picker.rows[0]["source"] == "snapshot" and not network.requests
+    picker.resumeLookup()
+    assert _wait_until(lambda: len(network.requests) == 1)
+    params = parse_qs(urlsplit(network.requests[0].url().toString()).query)
+    assert params["search[order]"] == ["count"] and params["search[category]"] == ["0"]
+    assert "search[name_matches]" not in params and "rating" not in str(params)
+    assert params["only"] == ["name,category,post_count,wiki_page[other_names],artist[other_names]"]
+    first.finish()
+    assert picker.hasMore and [r["name"] for r in picker.rows] == [row["name"] for row in page]
+    picker.showMore()
+    assert _wait_until(lambda: len(network.requests) == 2)
+    assert parse_qs(urlsplit(network.requests[1].url().toString()).query)["page"] == ["2"]
+    second.finish()
+    assert not picker.hasMore and len(picker.rows) == 25
+    assert picker.rows[-1]["postCount"] == 4 and all(r["source"] == "site" for r in picker.rows)
+    picker.stopLookup()
+    picker.resumeLookup()
+    assert not picker.lookupBusy
+
+
+def test_foreign_name_search_keeps_official_aliases_separate_and_verifies_translation_hits(browser, monkeypatch):
+    picker, service, _, _, _, network = browser
+    monkeypatch.setattr(service.translation_store, "search_translations", lambda *a, **kw: (
+        TagSuggestion("author_from_dictionary"), TagSuggestion("unconfirmed_spelling"),
+    ))
+    monkeypatch.setattr(service.translation_store, "chinese_names", lambda name: ("测试译名",) if name == "author_from_dictionary" else ())
+    alias = FakeReply(json.dumps([{"name": "official_artist", "category": 1, "post_count": 75,
+                                   "artist": {"other_names": ["测试译名"]},
+                                   "wiki_page": {"other_names": ["テスト"]}}]).encode())
+    verified = FakeReply(b'[{"name":"author_from_dictionary","category":1,"post_count":15}]')
+    network.replies.extend([alias, verified])
+    picker.setCategory("artist")
+    picker.setSearchText("测试译名")
+    picker.resumeLookup()
+    assert _wait_until(lambda: len(network.requests) == 1)
+    assert "search[artist][other_names_include_any]" in parse_qs(urlsplit(network.requests[0].url().toString()).query)
+    alias.finish()
+    assert _wait_until(lambda: len(network.requests) == 2)
+    params = parse_qs(urlsplit(network.requests[1].url().toString()).query)
+    assert params["search[name_normalize]"] == ["测试译名,author_from_dictionary,unconfirmed_spelling"]
+    verified.finish()
+    rows = {row["name"]: row for row in picker.rows}
+    assert set(rows) == {"official_artist", "author_from_dictionary"}
+    assert rows["official_artist"]["otherNames"] == ["测试译名", "テスト"]
+    assert rows["official_artist"]["chinese"] == "" and rows["author_from_dictionary"]["chinese"] == "测试译名"
+
+
+def test_artist_signature_dairi_survives_empty_dictionary_confirmation(browser, monkeypatch):
+    picker, service, _, _, _, network = browser
+    monkeypatch.setattr(service.translation_store, "search_translations", lambda *args, **kwargs: ())
+    japanese = FakeReply(json.dumps([{
+        "name": "dairi", "category": 1, "artist": {"other_names": ["はるか", "ダイリ", "dairi155"]},
+    }]).encode())
+    empty = FakeReply(b"[]")
+    network.replies.extend([japanese, empty])
+    picker.setCategory("artist")
+    picker.setSearchText("ダイリ")
+    picker.resumeLookup()
+    assert _wait_until(lambda: len(network.requests) == 1)
+    args = parse_qs(urlsplit(network.requests[0].url().toString()).query)
+    assert args["search[artist][other_names_include_any]"] == ["ダイリ"]
+    japanese.finish()
+    assert _wait_until(lambda: len(network.requests) == 2)
+    empty.finish()
+    assert [row["name"] for row in picker.rows] == ["dairi"]
+    assert picker.toggleTag("dairi", "all") and picker.expression == "dairi"
+
+
+def test_network_failure_keeps_snapshot_and_retry_resumes_same_first_page(browser, monkeypatch):
+    picker, _, _, _, _, network = browser
+    monkeypatch.setattr("danbooru_multi_search.ui.tag_picker.official_tag_names_for_rating", lambda scope: frozenset({"flower"}))
+    failed = FakeReply(b'{}', status=403)
+    retried = FakeReply(b'[{"name":"official_result","category":0,"post_count":15}]')
+    network.replies.extend([failed, retried])
+    picker.resumeLookup()
+    assert _wait_until(lambda: len(network.requests) == 1)
+    failed.finish()
+    assert _wait_until(lambda: picker.canRetryLookup)
+    assert picker.rows[0]["source"] == "snapshot"
+    picker.retryLookup()
+    assert _wait_until(lambda: len(network.requests) == 2)
+    assert network.requests[0].url() == network.requests[1].url()
+    retried.finish()
+    assert picker.rows[0]["source"] == "site" and not picker.canRetryLookup
+    picker.setScope("adult")
+    assert [row["name"] for row in picker.rows] == ["flower"] and not picker.lookupBusy
+
+
+@pytest.mark.parametrize("browser", [51], indirect=True, ids=["53-cached-tags"])
+def test_snapshot_can_page_during_failure_without_retry_and_live_paging_recovers(browser):
+    picker, _, _, _, _, network = browser
+    failed = FakeReply(b"{}", status=403)
+    page = [{"name": f"live_{i}", "category": 0} for i in range(24)]
+    first = FakeReply(json.dumps(page).encode())
+    second = FakeReply(b'[{"name":"last","category":0}]')
+    network.replies.extend([failed, first, second])
+    picker.resumeLookup()
+    assert _wait_until(lambda: len(network.requests) == 1)
+    assert picker.lookupBusy and picker.hasMore and len(picker.rows) == 24
+    picker.showMore()
+    assert len(picker.rows) == 48 and len(network.requests) == 1
+    failed.finish()
+    assert _wait_until(lambda: picker.canRetryLookup)
+    assert picker.hasMore
+    picker.showMore()
+    assert len(picker.rows) == 53 and not picker.hasMore and picker.canRetryLookup
+    picker.showMore()
+    assert len(network.requests) == 1
+    picker.retryLookup()
+    assert _wait_until(lambda: len(network.requests) == 2)
+    assert not picker.hasMore and network.requests[0].url() == network.requests[1].url()
+    first.finish()
+    assert len(picker.rows) == 24 and picker.hasMore and not picker.canRetryLookup
+    picker.showMore()
+    assert _wait_until(lambda: len(network.requests) == 3)
+    assert parse_qs(urlsplit(network.requests[-1].url().toString()).query)["page"] == ["2"]
+    second.finish()
+    assert len(picker.rows) == 25 and not picker.hasMore
 
 
 def test_picker_follows_existing_draft_history_and_preserves_handwritten_expressions(browser):

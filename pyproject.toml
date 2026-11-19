@@ -31,7 +31,7 @@ include-package-data = true
 where = ["src"]
 
 [tool.setuptools.package-data]
-danbooru_multi_search = ["ui/qml/*.qml"]
+danbooru_multi_search = ["ui/qml/*.qml", "data/official_tags.json", "data/tag_translations.sqlite3", "data/tag_translations.LICENSE.txt", "data/tag_translations.reviewed.json"]
 
 [tool.pytest.ini_options]
 addopts = "-ra"

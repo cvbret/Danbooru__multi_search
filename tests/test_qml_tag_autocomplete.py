@@ -144,6 +144,7 @@ def test_suggestion_popup_keeps_input_focus_and_keyboard_navigation_cycles():
         original_cursor = tags_input.property("cursorPosition")
 
         assert root.activeFocusItem() == tags_input
+        assert suggestion_list.property("currentItem").property("text") == "cat（猫）"
         assert suggestion_list.property("currentIndex") == 0
         QTest.keyClick(root, Qt.Key.Key_Down)
         assert suggestion_list.property("currentIndex") == 1

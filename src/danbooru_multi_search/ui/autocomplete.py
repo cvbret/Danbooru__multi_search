@@ -35,7 +35,7 @@ from danbooru_multi_search.danbooru.tag_index import (
     TagIndexSnapshot,
     load_tag_csv,
 )
-from danbooru_multi_search.danbooru.tag_types import TagSuggestion
+from danbooru_multi_search.danbooru.tag_types import TagSuggestion, format_tag_label
 from danbooru_multi_search.danbooru.tag_translation import TagTranslationStore
 from danbooru_multi_search.tasks import BoundedTaskQueue, TaskQueueConfig
 
@@ -46,6 +46,7 @@ class TagSuggestionRole(IntEnum):
     CATEGORY_TEXT = TAG_NAME + 2
     POST_COUNT_TEXT = TAG_NAME + 3
     CATEGORY = TAG_NAME + 4
+    DISPLAY_TEXT = TAG_NAME + 5
 
 
 class TagSuggestionListModel(QAbstractListModel):
@@ -57,11 +58,19 @@ class TagSuggestionListModel(QAbstractListModel):
         TagSuggestionRole.CATEGORY_TEXT: QByteArray(b"categoryText"),
         TagSuggestionRole.POST_COUNT_TEXT: QByteArray(b"postCountText"),
         TagSuggestionRole.CATEGORY: QByteArray(b"category"),
+        TagSuggestionRole.DISPLAY_TEXT: QByteArray(b"displayText"),
     }
 
-    def __init__(self, parent: QObject | None = None) -> None:
+    def __init__(self, parent: QObject | None = None, *, translations: TagTranslationStore | None = None) -> None:
         super().__init__(parent)
         self._items: tuple[TagSuggestion, ...] = ()
+        self._translations = translations
+        if translations is not None:
+            translations.snapshotChanged.connect(self._translations_changed)
+
+    def _translations_changed(self) -> None:
+        if self._items:
+            self.dataChanged.emit(self.index(0), self.index(len(self._items) - 1), [TagSuggestionRole.DISPLAY_TEXT])
 
     @Property(int, notify=countChanged)
     def count(self) -> int:
@@ -85,6 +94,9 @@ class TagSuggestionListModel(QAbstractListModel):
             suggestion_role = TagSuggestionRole(role)
         except ValueError:
             return None
+        if suggestion_role == TagSuggestionRole.DISPLAY_TEXT:
+            names = self._translations.chinese_names(suggestion.name) if self._translations is not None else ()
+            return format_tag_label(suggestion.name, names or suggestion.chinese_names)
         return {
             TagSuggestionRole.TAG_NAME: suggestion.name,
             TagSuggestionRole.CHINESE_NAME_TEXT: suggestion.chinese_name_text,
@@ -129,7 +141,6 @@ class DanbooruTagSuggestionController(QObject):
         parent: QObject | None = None,
     ) -> None:
         super().__init__(parent)
-        self._model = TagSuggestionListModel(self)
         self._current_text = ""
         self._current_cursor = 0
         self._current_fragment: ActiveTagFragment | QueryTagFragment | None = None
@@ -148,6 +159,7 @@ class DanbooruTagSuggestionController(QObject):
             connect_application_quit=connect_application_quit,
             parent=self,
         )
+        self._model = TagSuggestionListModel(self, translations=self._service.translation_store)
         self._service.suggestionsReplaced.connect(self._replace_suggestions)
         self._service.suggestionsCleared.connect(self._clear_suggestions)
         self._service.viewChanged.connect(self._emit_view_changes)

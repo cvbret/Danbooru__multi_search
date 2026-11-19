@@ -1,0 +1,45 @@
+Chinese translations in tag_translations.sqlite3
+
+The dictionary combines the Chinese-name fields of these MIT-licensed datasets.
+Their tag names are lookup keys for translations. Danbooru provides the tag
+catalog and determines which names are available on the site.
+
+1. ffdkj / Danbooru Tag Chinese-English Translation Table
+   Version v2026-11-01, commit 76b33159af1d5a48ae5479e01731792debad022e.
+   https://github.com/ffdkj/ffdkj-Danbooru_Tag-Chinese-English-Translation-Table/tree/76b33159af1d5a48ae5479e01731792debad022e
+   Input: tag.sqlite, field cn_name. The upstream project includes machine
+   translations and human corrections.
+   SHA-256: 48523aaf9ac800e13a72c7d68ce78021e6d55c811891719ade0820c6c536b716
+   Copyright (c) 2026 ffdkj <2624696826@qq.com>
+
+2. amenorira / danbooru-tags-data-zh
+   Version 2026-11-06, commit 8e73f3b1c15b30f873c11a8c65d2d8264cdf0224.
+   https://github.com/amenorira/danbooru-tags-data-zh/tree/8e73f3b1c15b30f873c11a8c65d2d8264cdf0224
+   Input: tags/{general,artist,character,copyright,meta}.csv, field zh.
+   A usable community translation takes precedence over the first source.
+   Multilingual aliases and entries with zero posts are excluded.
+   Copyright (c) 2026 amenorira
+
+The application also supplies reviewed labels for selected entries in the
+official tag snapshot. They take precedence over both upstream dictionaries.
+Their source is tag_translations.reviewed.json in this project.
+
+Both sources are distributed under the following MIT License.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

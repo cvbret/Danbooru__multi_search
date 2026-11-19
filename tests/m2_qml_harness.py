@@ -5,7 +5,8 @@ from __future__ import annotations
 import tempfile
 from pathlib import Path
 
-from PySide6.QtCore import QCoreApplication, QEvent
+from PySide6.QtCore import QCoreApplication, QEvent, QUrl, QUrlQuery
+from PySide6.QtNetwork import QNetworkAccessManager, QNetworkRequest
 
 from danbooru_multi_search.app.bootstrap import initialize_runtime
 from danbooru_multi_search.ui.launcher import create_qml_engine
@@ -17,7 +18,25 @@ class RejectingNetworkManager:
         raise AssertionError(f"unexpected network request: {request.url().toString()}")
 
 
-def create_m2_qml_test_engine(application, *, screen_geometries=None, **kwargs):
+class TestWindowNetwork:
+    """Route the automatic tag directory separately from completions and work requests."""
+
+    def __init__(self, manager, directory_manager):
+        self.manager = manager
+        self.directory_manager = directory_manager
+        self.local = QNetworkAccessManager() if directory_manager is None else None
+
+    def get(self, request):
+        url = request.url()
+        fields = QUrlQuery(url).queryItemValue("only")
+        if url.path().endswith("/tags.json") and "wiki_page[other_names]" in fields:
+            if self.directory_manager is not None:
+                return self.directory_manager.get(request)
+            return self.local.get(QNetworkRequest(QUrl("data:application/json,%5B%5D")))
+        return self.manager.get(request)
+
+
+def create_m2_qml_test_engine(application, *, screen_geometries=None, tag_directory_network=None, **kwargs):
     """Use the production graph with isolated data and an explicit test manager."""
 
     temporary = None
@@ -26,8 +45,8 @@ def create_m2_qml_test_engine(application, *, screen_geometries=None, **kwargs):
         temporary_root.mkdir(exist_ok=True)
         temporary = tempfile.TemporaryDirectory(prefix="m2-qml-", dir=temporary_root)
         kwargs["runtime"] = initialize_runtime(Path(temporary.name))
-    if kwargs.get("network_manager") is None:
-        kwargs["network_manager"] = RejectingNetworkManager()
+    kwargs["network_manager"] = TestWindowNetwork(kwargs.get("network_manager") or RejectingNetworkManager(),
+                                                   tag_directory_network)
     if screen_geometries is None:
         screen_geometries = (
             ScreenGeometry(WindowGeometry(0, 0, 1280, 820), primary=True),

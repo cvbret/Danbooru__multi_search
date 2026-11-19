@@ -55,6 +55,10 @@ EXPECTED_QML_MEMBERS = (
     "danbooru_multi_search/ui/qml/HistoryPanel.qml",
 )
 EXPECTED_CONSOLE_SCRIPT = "danbooru-multi-search"
+EXPECTED_RESOURCE_MEMBERS = EXPECTED_QML_MEMBERS + tuple(
+    "danbooru_multi_search/data/" + name for name in
+    ("official_tags.json", "tag_translations.sqlite3", "tag_translations.LICENSE.txt", "tag_translations.reviewed.json")
+)
 EXPECTED_CONSOLE_TARGET = "danbooru_multi_search.__main__:main"
 EXPECTED_WHEEL_NAME = "danbooru_multi_search-0.1.0-py3-none-any.whl"
 EXPECTED_SDIST_NAME = "danbooru_multi_search-0.1.0.tar.gz"
@@ -154,8 +158,8 @@ def verify_wheel(wheel_path: Path) -> None:
     try:
         with zipfile.ZipFile(wheel_path) as archive:
             names = archive.namelist()
-            qml_counts = {
-                member: names.count(member) for member in EXPECTED_QML_MEMBERS
+            resource_counts = {
+                member: names.count(member) for member in EXPECTED_RESOURCE_MEMBERS
             }
             metadata_names = [
                 name for name in names if name.endswith(".dist-info/METADATA")
@@ -175,16 +179,16 @@ def verify_wheel(wheel_path: Path) -> None:
     except UnicodeDecodeError as exc:
         raise ValidationError(f"Wheel entry points are not UTF-8: {exc}") from exc
 
-    invalid_qml_members = {
-        member: count for member, count in qml_counts.items() if count != 1
+    invalid_members = {
+        member: count for member, count in resource_counts.items() if count != 1
     }
-    if invalid_qml_members:
+    if invalid_members:
         details = ", ".join(
             f"{member}: {count}"
-            for member, count in invalid_qml_members.items()
+            for member, count in invalid_members.items()
         )
         raise ValidationError(
-            "Wheel must contain every required QML file exactly once; found "
+            "Wheel must contain every required QML and tag resource exactly once; found "
             + details
             + "."
         )
@@ -241,7 +245,7 @@ def verify_source_distribution(
         if path.is_file()
     )
     expected_members.update(
-        f"src/{member}" for member in EXPECTED_QML_MEMBERS
+        f"src/{member}" for member in EXPECTED_RESOURCE_MEMBERS
     )
 
     try:

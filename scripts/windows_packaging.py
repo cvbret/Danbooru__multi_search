@@ -116,6 +116,7 @@ REQUIRED_PLUGIN_FILES = (
     ("imageformats", "qjpeg.dll"),
     ("imageformats", "qwebp.dll"),
 )
+TAG_RESOURCE_FILES = ("official_tags.json", "tag_translations.sqlite3", "tag_translations.LICENSE.txt", "tag_translations.reviewed.json")
 ALLOWED_QML_DIRECT_MODULE_DIRECTORIES = frozenset(
     {"qtqml", "qtquick"}
 )
@@ -595,6 +596,9 @@ def verify_onedir(bundle: Path) -> Path:
     lower_names: dict[str, list[Path]] = {}
     for path in files:
         lower_names.setdefault(path.name.casefold(), []).append(path)
+    for name in TAG_RESOURCE_FILES:
+        if not (bundle / "_internal" / "danbooru_multi_search" / "data" / name).is_file():
+            raise PackagingError(f"Missing packaged tag resource: {name}")
     for qml_name in QML_FILES:
         matches = [
             path

@@ -9,6 +9,7 @@ build/
 dist/
 *.sqlite
 *.sqlite3
+!src/danbooru_multi_search/data/tag_translations.sqlite3
 *.db
 *.db-wal
 *.db-shm

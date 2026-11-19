@@ -81,6 +81,10 @@ def _make_onedir_bundle(root: Path) -> Path:
     qml_root.mkdir(parents=True)
     for name in windows_packaging.QML_FILES:
         (qml_root / name).write_text("import QtQuick\nItem {}\n", encoding="utf-8")
+    tag_dir = bundle / "_internal" / "danbooru_multi_search" / "data"
+    tag_dir.mkdir()
+    for name in windows_packaging.TAG_RESOURCE_FILES:
+        (tag_dir / name).touch()
     (bundle / "_internal" / "PySide6" / "Qt" / "qml" / "QtQuick").mkdir(
         parents=True
     )
@@ -160,6 +164,7 @@ def test_pyinstaller_spec_is_onedir_windowed_amd64_with_project_resources() -> N
         "danbooru_multi_search.ui.post_labels",
         "danbooru_multi_search.danbooru.tag_types",
         "danbooru_multi_search.app.tag_suggestions",
+        "danbooru_multi_search.app.tag_directory",
         "danbooru_multi_search.danbooru.tag_catalog",
         "danbooru_multi_search.ui.tag_picker",
         "danbooru_multi_search.ui.autocomplete",

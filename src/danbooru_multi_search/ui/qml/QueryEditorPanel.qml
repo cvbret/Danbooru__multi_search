@@ -171,12 +171,12 @@ Item {
                 id: suggestionRow
                 objectName: "suggestionRow_" + index
                 required property int index
-                required property string tagName
-                required property string chineseNameText
+                required property string displayText
                 required property string categoryText
                 required property string postCountText
                 width: suggestionList.width
                 height: 54
+                text: displayText
                 highlighted: ListView.isCurrentItem
                 hoverEnabled: true
                 onHoveredChanged: {
@@ -187,22 +187,15 @@ Item {
 
                 contentItem: RowLayout {
                     spacing: theme.gap
-                    ColumnLayout {
+                    Label {
                         Layout.fillWidth: true
-                        spacing: 1
-                        Label {
-                            Layout.fillWidth: true
-                            text: suggestionRow.tagName
-                            color: theme.text
-                            font.bold: true
-                            elide: Text.ElideRight
-                        }
-                        Label {
-                            Layout.fillWidth: true
-                            text: suggestionRow.chineseNameText
-                            color: theme.mutedText
-                            elide: Text.ElideRight
-                        }
+                        Layout.minimumWidth: 0
+                        text: suggestionRow.text
+                        textFormat: Text.PlainText
+                        color: theme.text
+                        wrapMode: Text.WrapAnywhere
+                        maximumLineCount: 2
+                        elide: Text.ElideRight
                     }
                     Label { text: suggestionRow.categoryText; color: theme.accentText }
                     Label { text: suggestionRow.postCountText; color: theme.secondaryText }

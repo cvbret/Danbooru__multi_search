@@ -7,6 +7,10 @@ project_root = Path(SPECPATH).resolve().parents[1]
 source_root = project_root / "src"
 package_root = source_root / "danbooru_multi_search"
 qml_root = package_root / "ui" / "qml"
+tag_resources = [
+    (str(package_root / "data" / filename), "danbooru_multi_search/data")
+    for filename in ("official_tags.json", "tag_translations.sqlite3", "tag_translations.LICENSE.txt", "tag_translations.reviewed.json")
+]
 version_file = Path(SPECPATH).resolve() / "version_info.txt"
 
 project_qml = [
@@ -121,6 +125,7 @@ hidden_imports = [
     "danbooru_multi_search.danbooru.autocomplete",
     "danbooru_multi_search.danbooru.tag_types",
     "danbooru_multi_search.app.tag_suggestions",
+    "danbooru_multi_search.app.tag_directory",
     "danbooru_multi_search.danbooru.tag_catalog",
     "danbooru_multi_search.ui.tag_picker",
     "danbooru_multi_search.ui.autocomplete",
@@ -288,7 +293,7 @@ a = Analysis(
     [str(package_root / "__main__.py")],
     pathex=[str(source_root)],
     binaries=[],
-    datas=project_qml,
+    datas=project_qml + tag_resources,
     hiddenimports=hidden_imports,
     hookspath=[],
     hooksconfig={},

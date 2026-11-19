@@ -301,6 +301,10 @@ Item {
                     FavoriteObjectCard {
                         width: rowLoader.width; height: rowLoader.height
                         rowData: rowLoader.rowData
+                        tagText: {
+                            const revision = tagPicker.translationRevision
+                            return rowData.objectType === "tag" ? tagPicker.displayName(rowData.objectKey) : ""
+                        }
                         selected: rowLoader.selected
                         actionRevision: page.controller.generation
                         theme: page.theme

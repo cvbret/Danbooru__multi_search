@@ -20,9 +20,32 @@ from danbooru_multi_search.danbooru import (
     build_tags_request,
     parse_tags_response,
 )
+from danbooru_multi_search.danbooru.tags import TagCatalogRequest, build_catalog_request
 
 
 APPLICATION = QGuiApplication.instance() or QGuiApplication([])
+
+
+def test_catalog_keeps_official_original_names_and_limited_metadata():
+    request = build_catalog_request("https://example.invalid", TagCatalogRequest(0, 2, "+_+"))
+    args = parse_qs(urlsplit(bytes(request.url().toEncoded()).decode()).query)
+    assert args["search[name_matches]"] == ["+_+*"] and args["page"] == ["2"]
+    assert "image" not in args["only"][0] and "rating" not in args
+    records = parse_tags_response(json.dumps([
+        {"name": ":)", "category": 0},
+        {"name": "日文", "category": 1, "artist": {"other_names": ["artist_alt", "日本語", "作者"]},
+         "wiki_page": {"other_names": ["作者", "旧名", "wiki_alt"]}},
+    ]).encode(), catalog=True)
+    assert [item.name for item in records] == [":)", "日文"]
+    assert records[1].other_names == ("日本語", "作者", "旧名", "artist_alt", "wiki_alt")
+    assert not records[1].chinese_names
+
+
+@pytest.mark.parametrize("category,relation", [(0, "wiki_page"), (1, "artist"), (3, "wiki_page"), (4, "wiki_page")])
+def test_catalog_searches_related_names_for_the_correct_category(category, relation):
+    request = build_catalog_request("https://example.invalid", TagCatalogRequest(category, 1, "ダイリ"))
+    args = parse_qs(urlsplit(bytes(request.url().toEncoded()).decode()).query)
+    assert args[f"search[{relation}][other_names_include_any]"] == ["ダイリ"]
 
 
 def test_tag_request_uses_fixed_path_six_parameters_and_url_encoding():

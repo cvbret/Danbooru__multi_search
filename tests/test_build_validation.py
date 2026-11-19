@@ -103,14 +103,14 @@ def _write_test_wheel(path: Path, qml_members: set[str]) -> None:
 
 @pytest.mark.parametrize(
     "missing_member",
-    verify_build.EXPECTED_QML_MEMBERS,
+    verify_build.EXPECTED_RESOURCE_MEMBERS,
 )
 def test_wheel_validation_requires_every_qml_file(
     tmp_path: Path,
     missing_member: str,
 ) -> None:
     wheel = tmp_path / "test.whl"
-    members = set(verify_build.EXPECTED_QML_MEMBERS) - {missing_member}
+    members = set(verify_build.EXPECTED_RESOURCE_MEMBERS) - {missing_member}
     _write_test_wheel(wheel, members)
 
     with pytest.raises(verify_build.ValidationError, match="required QML"):
@@ -128,7 +128,7 @@ def _write_test_sdist(
         for item in (source_root / "src" / "danbooru_multi_search").rglob("*.py")
         if item.is_file()
     )
-    required.update(f"src/{member}" for member in verify_build.EXPECTED_QML_MEMBERS)
+    required.update(f"src/{member}" for member in verify_build.EXPECTED_RESOURCE_MEMBERS)
     required.remove(missing_member)
     with tarfile.open(path, mode="w:gz") as archive:
         for member in sorted(required):
@@ -140,7 +140,7 @@ def _write_test_sdist(
 
 @pytest.mark.parametrize(
     "missing_member",
-    tuple(f"src/{member}" for member in verify_build.EXPECTED_QML_MEMBERS),
+    tuple(f"src/{member}" for member in verify_build.EXPECTED_RESOURCE_MEMBERS),
 )
 def test_source_distribution_validation_requires_every_qml_file(
     tmp_path: Path,

@@ -16,6 +16,7 @@ from types import MappingProxyType
 from danbooru_multi_search.danbooru.tag_types import (
     DEFAULT_TAG_SUGGESTION_LIMIT,
     TagSuggestion,
+    chinese_translation,
 )
 from danbooru_multi_search.danbooru.tag_syntax import (
     normalize_tag_fragment,
@@ -116,6 +117,7 @@ class TagIndexSnapshot:
         fragment: str,
         *,
         limit: int = DEFAULT_TAG_SUGGESTION_LIMIT,
+        category: int | None = None,
     ) -> tuple[TagSuggestion, ...]:
         normalized = fragment.strip()
         if not normalized:
@@ -135,6 +137,8 @@ class TagIndexSnapshot:
         matches: list[TagSuggestion] = []
         for index in candidate_indices or ():
             record = self.records[index]
+            if category is not None and record.category not in (None, category):
+                continue
             exact_names = [
                 name for name in record.chinese_names if name == normalized
             ]
@@ -476,9 +480,9 @@ def _parse_record(
 
     chinese_names = tuple(
         dict.fromkeys(
-            part.strip()
+            translation
             for part in row[positions["cn_name"]].split(",")
-            if part.strip()
+            if (translation := chinese_translation(name, part))
         )
     )
     count_text = row[positions["post_count"]].strip()
