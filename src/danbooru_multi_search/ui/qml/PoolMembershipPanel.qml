@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-Dialog {
+AppControls.Dialog {
     id: panel
     objectName: "poolMembershipPanel"
     required property var controller

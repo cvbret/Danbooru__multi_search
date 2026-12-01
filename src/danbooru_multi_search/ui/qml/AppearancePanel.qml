@@ -3,7 +3,7 @@ import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
 
-Popup {
+AppControls.Popup {
     id: panel
     objectName: "appearancePanel"
     required property var controller
@@ -20,6 +20,7 @@ Popup {
     padding: 24
     font.pixelSize: theme.fontSize
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+    onClosed: controller.previewButtonBackgroundTransparency(controller.buttonBackgroundTransparency)
 
     function saveAdjustments() {
         controller.setBackgroundAdjustments(maskSlider.value, blurSlider.value,
@@ -36,7 +37,7 @@ Popup {
     }
 
     background: Rectangle {
-        color: panel.theme.surface
+        color: panel.theme.surfaceFill(panel.theme.surface)
         border.color: panel.theme.borderStrong
         radius: panel.theme.radius
     }
@@ -79,7 +80,7 @@ Popup {
                 font.pixelSize: 16
                 font.bold: true
             }
-            ComboBox {
+            AppControls.Choice {
                 id: themeChoice
                 objectName: "themeChoice"
                 Layout.fillWidth: true
@@ -88,7 +89,7 @@ Popup {
                 onActivated: controller.setTheme(["system", "light", "dark"][currentIndex])
             }
             Label {
-                text: qsTr("按钮背景透明度 · %1%").arg(Math.round(buttonTransparencySlider.value * 100))
+                text: qsTr("界面背景透明度 · %1%").arg(Math.round(buttonTransparencySlider.value * 100))
                 color: panel.theme.text
                 font.bold: true
             }
@@ -101,8 +102,11 @@ Popup {
                 snapMode: Slider.SnapAlways
                 value: controller.buttonBackgroundTransparency
                 onPressedChanged: { if (!pressed) panel.saveButtonTransparency() }
-                onMoved: { if (!pressed) panel.saveButtonTransparency() }
-                Accessible.name: qsTr("按钮背景透明度")
+                onMoved: {
+                    if (pressed) panel.controller.previewButtonBackgroundTransparency(value)
+                    else panel.saveButtonTransparency()
+                }
+                Accessible.name: qsTr("界面背景透明度")
             }
             Label {
                 objectName: "appearanceStatus"

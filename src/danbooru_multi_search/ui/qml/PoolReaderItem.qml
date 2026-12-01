@@ -139,7 +139,7 @@ Item {
         target: controller
         function onChanged() { pageItem.requestSync() }
     }
-    Rectangle { anchors.fill: parent; color: theme.viewer }
+    Rectangle { anchors.fill: parent; color: theme.surfaceFill(theme.viewer) }
     Label {
         anchors.top: parent.top; anchors.horizontalCenter: parent.horizontalCenter
         text: qsTr("第 %1 页 · #%2").arg(pageNumber).arg(row.postKey || "")

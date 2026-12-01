@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-Dialog {
+AppControls.Dialog {
     id: dialog
     objectName: "cacheCleanupDialog"
     required property var controller

@@ -3,7 +3,7 @@ import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
 
-Dialog {
+AppControls.Dialog {
     id: dialog
     objectName: "favoriteTransferDialog"
     required property var controller
@@ -75,7 +75,7 @@ Dialog {
                             exportFile.open()
                     }
                 }
-                ComboBox {
+                AppControls.Choice {
                     objectName: "favoriteImportMode"
                     width: 150
                     enabled: !dialog.controller.busy

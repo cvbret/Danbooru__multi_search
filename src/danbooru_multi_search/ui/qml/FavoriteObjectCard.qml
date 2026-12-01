@@ -11,7 +11,7 @@ Rectangle {
     property QtObject theme: AppTheme {}
     signal selectionRequested(string key, bool desired, int revision)
     signal openRequested(string key, int revision)
-    color: theme.card
+    color: theme.surfaceFill(theme.card)
     radius: theme.radius
     border.color: selected ? theme.accent : theme.border
     objectName: "favoriteObject_" + rowData.favoriteKey
@@ -20,7 +20,7 @@ Rectangle {
         anchors.fill: parent
         anchors.margins: 16
         spacing: 12
-        CheckBox {
+        AppControls.Check {
             objectName: "favoriteSelect_" + card.rowData.favoriteKey
             text: qsTr("选择此项")
             checked: card.selected

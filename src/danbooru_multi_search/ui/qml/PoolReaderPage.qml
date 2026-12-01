@@ -167,7 +167,7 @@ Item {
             Label { anchors.centerIn: parent; visible: controller.totalPages === 0; text: qsTr("作品池没有页面。"); color: theme.secondaryText }
         }
     }
-    Drawer {
+    AppControls.Drawer {
         id: directory
         objectName: "readerDirectory"
         parent: Overlay.overlay
@@ -182,7 +182,7 @@ Item {
             ListView {
                 Layout.fillWidth: true; Layout.fillHeight: true; clip: true
                 model: controller.directoryRows
-                delegate: ItemDelegate {
+                delegate: AppControls.RowButton {
                     required property var modelData
                     width: ListView.view.width; height: 96
                     objectName: "readerDirectoryPage_" + modelData.pageNumber

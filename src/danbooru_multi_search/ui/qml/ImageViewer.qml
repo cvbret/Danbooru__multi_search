@@ -214,7 +214,7 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        color: theme.viewer
+        color: theme.surfaceFill(theme.viewer)
         radius: theme.smallRadius
 
         Flickable {

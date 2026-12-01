@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-Dialog {
+AppControls.Dialog {
     id: dialog
     objectName: "eagleImportDialog"
     required property var controller
@@ -66,7 +66,7 @@ Dialog {
                 }
             }
             Label { text: qsTr("遇到重复作品"); color: dialog.theme.text }
-            ComboBox {
+            AppControls.Choice {
                 id: duplicates
                 objectName: "eagleDuplicatePolicy"
                 Layout.fillWidth: true
@@ -82,10 +82,10 @@ Dialog {
             Flow {
                 Layout.fillWidth: true
                 enabled: !dialog.controller.busy
-                CheckBox { id: general; objectName: "eagleIncludeGeneral"; text: qsTr("普通标签") }
-                CheckBox { id: meta; objectName: "eagleIncludeMeta"; text: qsTr("元数据标签") }
-                CheckBox { id: chinese; objectName: "eagleIncludeChinese"; text: qsTr("已有中文标签") }
-                CheckBox {
+                AppControls.Check { id: general; objectName: "eagleIncludeGeneral"; text: qsTr("普通标签") }
+                AppControls.Check { id: meta; objectName: "eagleIncludeMeta"; text: qsTr("元数据标签") }
+                AppControls.Check { id: chinese; objectName: "eagleIncludeChinese"; text: qsTr("已有中文标签") }
+                AppControls.Check {
                     id: queryText
                     objectName: "eagleIncludeQuery"
                     text: qsTr("查询条件")

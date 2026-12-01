@@ -93,7 +93,7 @@ Item {
                 font.bold: true
             }
 
-            ComboBox {
+            AppControls.Choice {
                 id: ratingFilter
                 objectName: "ratingFilter"
                 Layout.fillWidth: true
@@ -203,25 +203,25 @@ Item {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 spacing: theme.smallGap
-                CheckBox {
+                AppControls.Check {
                     objectName: "staticFileFilter"
                     text: qsTr("静态图片")
                     checked: panel.containsValue("fileCategories", "static")
                     onToggled: panel.toggleListValue("fileCategories", "static", checked)
                 }
-                CheckBox {
+                AppControls.Check {
                     objectName: "gifFileFilter"
                     text: "GIF"
                     checked: panel.containsValue("fileCategories", "gif")
                     onToggled: panel.toggleListValue("fileCategories", "gif", checked)
                 }
-                CheckBox {
+                AppControls.Check {
                     objectName: "webmFileFilter"
                     text: "WebM"
                     checked: panel.containsValue("fileCategories", "webm")
                     onToggled: panel.toggleListValue("fileCategories", "webm", checked)
                 }
-                CheckBox {
+                AppControls.Check {
                     objectName: "mp4FileFilter"
                     text: "MP4"
                     checked: panel.containsValue("fileCategories", "mp4")
@@ -284,7 +284,7 @@ Item {
                 }
 
                 Label { text: qsTr("精确比例") ; color: theme.mutedText }
-                ComboBox {
+                AppControls.Choice {
                     objectName: "aspectRatioPreset"
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
@@ -312,19 +312,19 @@ Item {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 spacing: theme.smallGap
-                CheckBox {
+                AppControls.Check {
                     objectName: "landscapeFilter"
                     text: qsTr("横向")
                     checked: panel.containsValue("orientations", "landscape")
                     onToggled: panel.toggleListValue("orientations", "landscape", checked)
                 }
-                CheckBox {
+                AppControls.Check {
                     objectName: "portraitFilter"
                     text: qsTr("纵向")
                     checked: panel.containsValue("orientations", "portrait")
                     onToggled: panel.toggleListValue("orientations", "portrait", checked)
                 }
-                CheckBox {
+                AppControls.Check {
                     objectName: "squareFilter"
                     text: qsTr("正方形")
                     checked: panel.containsValue("orientations", "square")
@@ -362,7 +362,7 @@ Item {
             RowLayout {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
-                ComboBox {
+                AppControls.Choice {
                     id: sortFieldInput
                     objectName: "sortFieldInput"
                     Layout.fillWidth: true
@@ -391,7 +391,7 @@ Item {
                     }
                 }
 
-                ComboBox {
+                AppControls.Choice {
                     id: sortDirectionInput
                     objectName: "sortDirectionInput"
                     Layout.preferredWidth: 112

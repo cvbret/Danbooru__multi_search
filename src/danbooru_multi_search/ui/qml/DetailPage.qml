@@ -60,7 +60,7 @@ Item {
 
     Component.onCompleted: syncMedia()
 
-    Drawer {
+    AppControls.Drawer {
         id: informationDrawer
         objectName: "detailInformationDrawer"
         parent: Overlay.overlay
@@ -336,7 +336,7 @@ Item {
                 Layout.preferredWidth: 340
                 Layout.minimumWidth: 300
                 Layout.fillHeight: true
-                color: theme.card
+                color: theme.surfaceFill(theme.card)
                 border.color: theme.border
                 radius: 7
 
@@ -504,7 +504,7 @@ Item {
                                     Repeater {
                                         model: groupDelegate.tagItems.length
 
-                                        delegate: Button {
+                                        delegate: AppControls.Plain {
                                             id: tagButton
                                             required property int index
                                             readonly property var tagItem:
@@ -539,7 +539,7 @@ Item {
                                                     "desired": !favoriteState.saved
                                                 }
 
-                                                MenuItem {
+                                                AppControls.MenuEntry {
                                                     objectName: "detailTagFavorite_" + tagButton.tagItem.tagName
                                                     visible: groupDelegate.groupKey !== "meta"
                                                     text: !tagMenu.favoriteState.known ? qsTr("本地收藏状态未知")
@@ -554,7 +554,7 @@ Item {
                                                     }
                                                 }
 
-                                                MenuItem {
+                                                AppControls.MenuEntry {
                                                     objectName: "detailTagNewQuery_"
                                                                 + tagButton.tagItem.tagName
                                                     text: qsTr("以此标签新建查询")
@@ -563,7 +563,7 @@ Item {
                                                     )
                                                 }
 
-                                                MenuItem {
+                                                AppControls.MenuEntry {
                                                     objectName: "detailTagAddToQuery_"
                                                                 + tagButton.tagItem.tagName
                                                     text: qsTr("加入当前复杂查询")

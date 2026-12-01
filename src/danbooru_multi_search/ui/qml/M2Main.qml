@@ -17,23 +17,24 @@ ApplicationWindow {
     color: theme.background
     font.pixelSize: theme.fontSize
 
-    palette.window: theme.background
+    // Background palette roles are scaled here once; foreground/focus roles stay opaque.
+    palette.window: theme.surfaceFill(theme.background)
     palette.windowText: theme.text
-    palette.base: theme.card
-    palette.alternateBase: theme.raised
+    palette.base: theme.surfaceFill(theme.card)
+    palette.alternateBase: theme.surfaceFill(theme.raised)
     palette.text: theme.text
-    palette.button: theme.surface
+    palette.button: theme.surfaceFill(theme.surface)
     palette.buttonText: theme.text
     palette.highlight: theme.accent
     palette.highlightedText: theme.accentForeground
-    palette.toolTipBase: theme.surface
+    palette.toolTipBase: theme.surfaceFill(theme.surface)
     palette.toolTipText: theme.text
     palette.dark: theme.accent
     palette.brightText: theme.accentForeground
     palette.mid: theme.borderStrong
     palette.light: theme.raised
     palette.placeholderText: theme.subtleText
-    palette.disabled.button: theme.panel
+    palette.disabled.button: theme.surfaceFill(theme.panel)
     palette.disabled.buttonText: theme.subtleText
     palette.disabled.text: theme.subtleText
 
@@ -424,7 +425,7 @@ ApplicationWindow {
         onAccepted: tagSuggestionController.importCsv(selectedFile)
     }
 
-    Popup {
+    AppControls.Popup {
         id: imageCachePopup
         objectName: "imageCachePopup"
         parent: Overlay.overlay
@@ -442,7 +443,7 @@ ApplicationWindow {
         }
 
         background: Rectangle {
-            color: theme.surface
+            color: theme.surfaceFill(theme.surface)
             border.color: theme.borderStrong
             radius: theme.radius
         }
@@ -464,7 +465,7 @@ ApplicationWindow {
             RowLayout {
                 Layout.fillWidth: true
                 Label { text: qsTr("上限（MiB）"); color: theme.secondaryText }
-                SpinBox {
+                AppControls.Step {
                     id: cacheLimitInput
                     objectName: "imageCacheLimitInput"
                     from: 64
@@ -514,7 +515,7 @@ ApplicationWindow {
 
         Rectangle {
             id: workspace
-            color: theme.panel
+            color: theme.surfaceFill(theme.panel)
             border.color: theme.border
             radius: theme.radius
 
@@ -556,11 +557,11 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     palette.dark: theme.surface
                     palette.brightText: theme.mutedText
-                    palette.window: theme.selected
+                    palette.window: theme.surfaceFill(theme.selected)
                     palette.windowText: theme.text
-                    TabButton { text: qsTr("查询") }
-                    TabButton { text: qsTr("筛选") }
-                    TabButton {
+                    AppControls.Tab { text: qsTr("查询") }
+                    AppControls.Tab { text: qsTr("筛选") }
+                    AppControls.Tab {
                         objectName: "historyButton"
                         text: qsTr("历史")
                     }
@@ -599,7 +600,7 @@ ApplicationWindow {
         }
     }
 
-    Drawer {
+    AppControls.Drawer {
         id: queryDrawer
         objectName: "queryDrawer"
         width: Math.min(430, root.width * 0.9)
@@ -844,7 +845,7 @@ ApplicationWindow {
                     Layout.fillHeight: true
                     Layout.minimumHeight: 220
                     radius: theme.radius
-                    color: theme.canvas
+                    color: theme.surfaceFill(theme.canvas)
                     border.color: theme.border
                     clip: true
 

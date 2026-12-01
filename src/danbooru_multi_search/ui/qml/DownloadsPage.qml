@@ -46,7 +46,7 @@ Item {
         }
         Label { objectName: "downloadsError"; Layout.fillWidth: true; visible: text.length > 0; text: page.controller.errorText; color: theme.error; wrapMode: Text.Wrap }
         Label { Layout.fillWidth: true; visible: page.controller.noticeText.length > 0; text: page.controller.noticeText; color: theme.secondaryText; wrapMode: Text.Wrap }
-        ToolButton { id: errorDetailsToggle; visible: page.controller.errorDetails.length > 0; text: checked ? qsTr("收起详细原因") : qsTr("查看详细原因"); checkable: true }
+        AppControls.Tool { id: errorDetailsToggle; visible: page.controller.errorDetails.length > 0; text: checked ? qsTr("收起详细原因") : qsTr("查看详细原因"); checkable: true }
         Label { Layout.fillWidth: true; visible: errorDetailsToggle.visible && errorDetailsToggle.checked; text: page.controller.errorDetails; color: theme.mutedText; wrapMode: Text.WrapAnywhere; maximumLineCount: 4; elide: Text.ElideRight }
 
         GridLayout {
@@ -71,7 +71,8 @@ Item {
                     spacing: 6
                     model: page.controller.batchesModel
                     ScrollBar.vertical: ScrollBar {}
-                    delegate: ItemDelegate {
+                    delegate: AppControls.RowButton {
+                        id: batchRow
                         required property string batchKey
                         required property string titleText
                         required property string summaryText
@@ -79,7 +80,13 @@ Item {
                         objectName: "downloadBatch_" + batchKey
                         width: ListView.view.width
                         implicitHeight: 94
-                        background: Rectangle { color: page.controller.selectedBatchKey === batchKey ? theme.selected : theme.surface; border.color: theme.border; radius: theme.smallRadius }
+                        highlighted: page.controller.selectedBatchKey === batchKey
+                        background: Rectangle {
+                            color: theme.buttonFill(batchRow.highlighted ? theme.selected : theme.surface)
+                            border.color: batchRow.visualFocus || (theme.buttonBackgroundTransparency > 0 && batchRow.highlighted)
+                                          ? theme.accent : theme.border
+                            radius: theme.smallRadius
+                        }
                         contentItem: ColumnLayout {
                             Label { Layout.fillWidth: true; text: titleText; color: theme.text; font.bold: true; elide: Text.ElideRight }
                             Label { Layout.fillWidth: true; text: summaryText; color: theme.secondaryText; elide: Text.ElideRight }
@@ -148,7 +155,7 @@ Item {
                         required property bool canRetry
                         width: ListView.view.width
                         implicitHeight: content.implicitHeight + 24
-                        color: theme.surface
+                        color: theme.surfaceFill(theme.surface)
                         border.color: theme.border
                         radius: theme.smallRadius
                         ColumnLayout {
@@ -182,7 +189,7 @@ Item {
                                     onPressed: pressedAction = {"key": itemRow.itemKey, "generation": itemRow.generationKey}
                                     onClicked: { if (pressedAction) page.controller.retryItem(pressedAction.key, pressedAction.generation); pressedAction = null }
                                 }
-                                ToolButton { id: itemDetails; visible: itemRow.detailText.length > 0; text: checked ? qsTr("收起原因") : qsTr("详细原因"); checkable: true }
+                                AppControls.Tool { id: itemDetails; visible: itemRow.detailText.length > 0; text: checked ? qsTr("收起原因") : qsTr("详细原因"); checkable: true }
                             }
                             Label { Layout.fillWidth: true; visible: itemDetails.checked && itemDetails.visible; text: itemRow.detailText; color: theme.mutedText; wrapMode: Text.WrapAnywhere }
                         }

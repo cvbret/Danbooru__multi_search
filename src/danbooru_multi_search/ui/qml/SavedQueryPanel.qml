@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-Dialog {
+AppControls.Dialog {
     id: panel
     objectName: "savedQueryPanel"
     required property var controller
@@ -22,7 +22,7 @@ Dialog {
         dismissed()
     }
 
-    Dialog {
+    AppControls.Dialog {
         id: renameDialog
         objectName: "renameSavedQueryDialog"
         property var frozenAction: null
@@ -53,7 +53,7 @@ Dialog {
         }
     }
 
-    Dialog {
+    AppControls.Dialog {
         id: deleteDialog
         objectName: "deleteSavedQueryDialog"
         parent: Overlay.overlay
@@ -132,7 +132,7 @@ Dialog {
                     required property var modelData
                     Layout.fillWidth: true
                     implicitHeight: savedContent.implicitHeight + 24
-                    color: theme.surface
+                    color: theme.surfaceFill(theme.surface)
                     radius: theme.smallRadius
                     border.color: theme.border
                     ColumnLayout {

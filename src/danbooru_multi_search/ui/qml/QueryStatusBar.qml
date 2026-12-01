@@ -53,7 +53,7 @@ Rectangle {
 
     visible: controller.queryState !== "idle"
     radius: theme.radius
-    color: theme.panel
+    color: theme.surfaceFill(theme.panel)
     border.color: theme.border
     implicitHeight: content.implicitHeight + 20
 
@@ -184,7 +184,7 @@ Rectangle {
                     )
                     Layout.preferredHeight: 44
                     radius: 7
-                    color: theme.raised
+                    color: theme.surfaceFill(theme.raised)
                     border.color: theme.borderStrong
 
                     RowLayout {

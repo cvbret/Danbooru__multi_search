@@ -76,7 +76,7 @@ Item {
 
     FavoriteConfirmDialog { controller: page.controller; theme: page.theme }
 
-    Dialog {
+    AppControls.Dialog {
         id: folderDialog
         objectName: "favoriteFolderDialog"
         parent: Overlay.overlay
@@ -135,7 +135,7 @@ Item {
             Flow {
                 width: parent.width
                 spacing: 8
-                ComboBox {
+                AppControls.Choice {
                     id: folderFilter
                     objectName: "favoriteFolderFilter"
                     width: Math.min(220, page.width - 24)
@@ -143,7 +143,7 @@ Item {
                     currentIndex: Math.max(0, indexOfValue(page.controller.formValues.scope === "folder" ? "folder:" + page.controller.formValues.folderKey : page.controller.formValues.scope))
                     onActivated: page.applyControls()
                 }
-                ComboBox {
+                AppControls.Choice {
                     id: kindFilter
                     objectName: "favoriteKindFilter"
                     width: 160
@@ -151,7 +151,7 @@ Item {
                     model: [{"key":"all","name":qsTr("全部类型")},{"key":"post","name":qsTr("图片")},{"key":"artist","name":qsTr("画师")},{"key":"character","name":qsTr("角色")},{"key":"copyright","name":qsTr("作品系列")},{"key":"general","name":qsTr("普通标签")},{"key":"pool","name":qsTr("已保存作品池")}]
                     onActivated: page.applyControls()
                 }
-                ComboBox {
+                AppControls.Choice {
                     id: ratingFilter
                     objectName: "favoriteRatingFilter"
                     width: 160
@@ -159,7 +159,7 @@ Item {
                     model: [{"key":"all","name":qsTr("全部分级")},{"key":"g","name":"General"},{"key":"s","name":"Sensitive"},{"key":"q","name":"Questionable"},{"key":"e","name":"Explicit"}]
                     onActivated: page.applyControls()
                 }
-                ComboBox {
+                AppControls.Choice {
                     id: sortField
                     objectName: "favoriteSortField"
                     width: 160
@@ -167,7 +167,7 @@ Item {
                     model: [{"key":"favorited_at","name":qsTr("收藏时间")},{"key":"score","name":qsTr("作品得分")},{"key":"fav_count","name":qsTr("收藏数量")}]
                     onActivated: page.applyControls()
                 }
-                ComboBox {
+                AppControls.Choice {
                     id: sortDirection
                     objectName: "favoriteSortDirection"
                     width: 140
@@ -227,7 +227,7 @@ Item {
                 onClicked: page.controller.selectLoaded(pressedGeneration)
             }
             ActionButton { objectName: "clearCollectionSelectionButton"; text: qsTr("清除选择"); enabled: page.controller.selectedCount > 0; onClicked: page.controller.clearSelection() }
-            ComboBox { id: moveTarget; objectName: "favoriteMoveTarget"; width: 180; textRole: "name"; valueRole: "key"; model: page.folderChoices }
+            AppControls.Choice { id: moveTarget; objectName: "favoriteMoveTarget"; width: 180; textRole: "name"; valueRole: "key"; model: page.folderChoices }
             ActionButton {
                 objectName: "moveSelectedFavoritesButton"
                 text: qsTr("移动所选")

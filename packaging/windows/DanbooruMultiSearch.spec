@@ -15,6 +15,7 @@ version_file = Path(SPECPATH).resolve() / "version_info.txt"
 
 project_qml = [
     (str(qml_root / "ActionButton.qml"), "danbooru_multi_search/ui/qml"),
+    (str(qml_root / "AppControls.qml"), "danbooru_multi_search/ui/qml"),
     (str(qml_root / "AppTheme.qml"), "danbooru_multi_search/ui/qml"),
     (str(qml_root / "AppearancePanel.qml"), "danbooru_multi_search/ui/qml"),
     (str(qml_root / "ApplicationBackground.qml"), "danbooru_multi_search/ui/qml"),

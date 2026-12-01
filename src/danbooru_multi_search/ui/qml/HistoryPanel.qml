@@ -48,7 +48,7 @@ Item {
             spacing: theme.smallGap
             model: sessionController.historyModel
 
-            delegate: ItemDelegate {
+            delegate: AppControls.RowButton {
                 id: historyRow
                 objectName: "historyRow_" + historyKey
                 required property int index
@@ -74,9 +74,9 @@ Item {
 
                 background: Rectangle {
                     radius: 8
-                    color: historyRow.highlighted || historyRow.down
-                           ? theme.selected : historyRow.hovered ? theme.raised : theme.card
-                    border.color: historyRow.highlighted ? theme.accent : theme.borderStrong
+                    color: theme.buttonFill(historyRow.highlighted || historyRow.down
+                                            ? theme.selected : historyRow.hovered ? theme.raised : theme.card)
+                    border.color: historyRow.highlighted || historyRow.visualFocus ? theme.accent : theme.borderStrong
                 }
 
                 contentItem: ColumnLayout {

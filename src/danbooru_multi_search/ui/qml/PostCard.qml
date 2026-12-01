@@ -49,7 +49,7 @@ Rectangle {
     width: GridView.view.cellWidth - 12
     height: GridView.view.cellHeight - 12
     radius: 9
-    color: theme.card
+    color: theme.surfaceFill(theme.card)
     border.color: theme.border
 
     function rebuildThumbnail() {
@@ -158,7 +158,7 @@ Rectangle {
         spacing: 4
         z: 2
 
-        CheckBox {
+        AppControls.Check {
             visible: card.selectionActionVisible
             objectName: "postSelect_" + card.selectionKey
             checked: card.selected
@@ -226,7 +226,7 @@ Rectangle {
         text: qsTr("没有原文件地址")
         color: theme.text
         padding: 4
-        background: Rectangle { color: theme.surface; radius: 4 }
+        background: Rectangle { color: theme.surfaceFill(theme.surface); radius: 4 }
     }
 
     Loader {
@@ -287,7 +287,7 @@ Rectangle {
     Rectangle {
         objectName: "thumbnailError_" + card.postKey
         anchors.fill: thumbnailLoader
-        color: theme.raised
+        color: theme.surfaceFill(theme.raised)
         visible: card.thumbnailFailed
         Column {
             anchors.centerIn: parent
@@ -301,7 +301,7 @@ Rectangle {
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.Wrap
             }
-            Button {
+            AppControls.Plain {
                 objectName: "thumbnailRetry_" + card.postKey
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: qsTr("重试")

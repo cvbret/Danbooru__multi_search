@@ -23,6 +23,7 @@ SOURCE_PACKAGE_ROOT = PROJECT_ROOT / "src"
 INSTALLED_CHECK_SCRIPT = PROJECT_ROOT / "scripts" / "check_installed_package.py"
 EXPECTED_QML_MEMBERS = (
     "danbooru_multi_search/ui/qml/ActionButton.qml",
+    "danbooru_multi_search/ui/qml/AppControls.qml",
     "danbooru_multi_search/ui/qml/AppTheme.qml",
     "danbooru_multi_search/ui/qml/AppearancePanel.qml",
     "danbooru_multi_search/ui/qml/ApplicationBackground.qml",

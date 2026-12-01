@@ -60,7 +60,7 @@ Item {
             Layout.maximumHeight: Layout.preferredHeight
             Rectangle {
                 Layout.preferredWidth: 120; Layout.fillHeight: true
-                color: theme.card; radius: 8; border.color: theme.border
+                color: theme.surfaceFill(theme.card); radius: 8; border.color: theme.border
                 Loader {
                     anchors.fill: parent; anchors.margins: 4
                     active: page.visible && controller.coverUrl.length > 0
@@ -121,7 +121,7 @@ Item {
                 Component {
                     id: unavailable
                     Rectangle {
-                        color: theme.card; radius: 9; border.color: theme.border
+                        color: theme.surfaceFill(theme.card); radius: 9; border.color: theme.border
                         ColumnLayout {
                             anchors.fill: parent; anchors.margins: 16; spacing: 12
                             Label { Layout.fillWidth: true; text: qsTr("第 %1 页 · #%2").arg(row.value.pageNumber).arg(row.value.postKey); font.bold: true; color: theme.text; wrapMode: Text.Wrap }

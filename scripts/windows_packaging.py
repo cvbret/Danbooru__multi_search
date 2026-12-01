@@ -77,6 +77,7 @@ GUI_RESULT_FIELDS = frozenset(
 
 QML_FILES = (
     "ActionButton.qml",
+    "AppControls.qml",
     "AppTheme.qml",
     "AppearancePanel.qml",
     "ApplicationBackground.qml",

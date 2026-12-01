@@ -112,7 +112,7 @@ ColumnLayout {
             Layout.fillWidth: true; Layout.preferredHeight: Math.min(136, count * 34)
             clip: true
             ScrollBar.vertical: ScrollBar {}
-            delegate: ItemDelegate {
+            delegate: AppControls.RowButton {
                 id: candidate
                 required property var modelData
                 objectName: "similarTag_" + modelData.name

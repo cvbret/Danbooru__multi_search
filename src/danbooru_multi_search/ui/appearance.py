@@ -14,6 +14,7 @@ from danbooru_multi_search.core.settings import SettingsError
 class AppearanceController(QObject):
     changed = Signal()
     backgroundChanged = Signal()
+    buttonTransparencyChanged = Signal()
     statusChanged = Signal()
 
     def __init__(
@@ -29,6 +30,7 @@ class AppearanceController(QObject):
         self._system_dark = self._style_hints.colorScheme() != Qt.ColorScheme.Light
         self._style_hints.colorSchemeChanged.connect(self._system_theme_changed)
         self._background_generation = 1
+        self._button_transparency_preview: float | None = None
         self._background_error = ""
         self._status = ""
         self._closed = False
@@ -69,12 +71,32 @@ class AppearanceController(QObject):
 
     @Property(float, notify=changed)
     def buttonBackgroundTransparency(self) -> float:
+        """Use the existing saved value for both controls and interface panels."""
         return self._settings.settings.button_background_transparency
+
+    @Property(float, notify=buttonTransparencyChanged)
+    def displayButtonBackgroundTransparency(self) -> float:
+        if self._button_transparency_preview is None:
+            return self.buttonBackgroundTransparency
+        return self._button_transparency_preview
+
+    @Slot(float)
+    def previewButtonBackgroundTransparency(self, value: float) -> None:
+        """Preview a slider movement without writing to disk."""
+        if self._closed or not 0 <= value <= 1 or value == self.displayButtonBackgroundTransparency:
+            return
+        self._button_transparency_preview = value if value != self.buttonBackgroundTransparency else None
+        self.buttonTransparencyChanged.emit()
 
     @Slot(float, result=bool)
     def setButtonBackgroundTransparency(self, value: float) -> bool:
-        """Persist only button fill transparency through the shared settings owner."""
-        return self._save(button_background_transparency=value)
+        """End the preview and display the value that was successfully saved."""
+        previous = self.displayButtonBackgroundTransparency
+        self._button_transparency_preview = None
+        saved = self._save(button_background_transparency=value)
+        if previous != self.displayButtonBackgroundTransparency:
+            self.buttonTransparencyChanged.emit()
+        return saved
 
     @Property(str, notify=statusChanged)
     def statusText(self) -> str:

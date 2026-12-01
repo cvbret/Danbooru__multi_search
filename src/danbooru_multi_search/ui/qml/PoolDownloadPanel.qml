@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-Dialog {
+AppControls.Dialog {
     id: panel
     objectName: "poolDownloadPanel"
     required property var controller
@@ -30,7 +30,8 @@ Dialog {
             Layout.fillWidth: true; Layout.preferredHeight: 90; Layout.minimumHeight: 60
             clip: true; model: panel.controller.plansModel; spacing: 4
             ScrollBar.vertical: ScrollBar {}
-            delegate: ItemDelegate {
+            delegate: AppControls.RowButton {
+                id: planRow
                 required property string planKey
                 required property string generationKey
                 required property string titleText
@@ -44,7 +45,13 @@ Dialog {
                     Label { Layout.fillWidth: true; text: titleText; color: theme.text; elide: Text.ElideRight }
                     Label { Layout.fillWidth: true; text: summaryText; color: theme.secondaryText; wrapMode: Text.Wrap }
                 }
-                background: Rectangle { color: panel.controller.selected.key === planKey ? theme.selected : theme.surface; border.color: theme.border; radius: theme.smallRadius }
+                highlighted: panel.controller.selected.key === planKey
+                background: Rectangle {
+                    color: theme.buttonFill(planRow.highlighted ? theme.selected : theme.surface)
+                    border.color: planRow.visualFocus || (theme.buttonBackgroundTransparency > 0 && planRow.highlighted)
+                                  ? theme.accent : theme.border
+                    radius: theme.smallRadius
+                }
             }
         }
         Flow {
@@ -94,7 +101,7 @@ Dialog {
         RowLayout {
             Layout.fillWidth: true
             ActionButton { text: qsTr("上一组"); enabled: panel.controller.batchOffset > 0; onClicked: panel.controller.turnBatches(-1) }
-            ComboBox { id: batchChoice; Layout.fillWidth: true; model: panel.controller.batchKeys; displayText: count ? qsTr("批次 %1").arg(currentText.slice(0, 8)) : qsTr("尚无关联批次") }
+            AppControls.Choice { id: batchChoice; Layout.fillWidth: true; model: panel.controller.batchKeys; displayText: count ? qsTr("批次 %1").arg(currentText.slice(0, 8)) : qsTr("尚无关联批次") }
             ActionButton {
                 objectName: "viewPoolDownloadBatchButton"
                 text: qsTr("查看批次"); enabled: batchChoice.count > 0

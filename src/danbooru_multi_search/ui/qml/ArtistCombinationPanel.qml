@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-Dialog {
+AppControls.Dialog {
     id: panel
     objectName: "artistCombinationPanel"
     required property var controller
@@ -23,7 +23,7 @@ Dialog {
         dismissed()
     }
 
-    Dialog {
+    AppControls.Dialog {
         id: renameDialog
         objectName: "renameArtistCombinationDialog"
         property string frozenKey: ""
@@ -54,7 +54,7 @@ Dialog {
         }
     }
 
-    Dialog {
+    AppControls.Dialog {
         id: deleteDialog
         objectName: "deleteArtistCombinationDialog"
         parent: Overlay.overlay
@@ -122,7 +122,7 @@ Dialog {
                 clip: true
                 model: panel.controller.artists
                 ScrollBar.vertical: ScrollBar {}
-                delegate: CheckBox {
+                delegate: AppControls.Check {
                     required property var modelData
                     width: ListView.view.width
                     objectName: "savedArtistChoice_" + modelData.key
@@ -141,7 +141,7 @@ Dialog {
             Flow {
                 Layout.fillWidth: true
                 spacing: 8
-                ComboBox {
+                AppControls.Choice {
                     id: selectionMode
                     objectName: "savedArtistMode"
                     width: Math.min(180, panel.width - 56)
@@ -185,7 +185,7 @@ Dialog {
                     Layout.fillWidth: true
                     implicitHeight: savedContent.implicitHeight + 24
                     radius: theme.smallRadius
-                    color: theme.surface
+                    color: theme.surfaceFill(theme.surface)
                     border.color: theme.border
                     ColumnLayout {
                         id: savedContent

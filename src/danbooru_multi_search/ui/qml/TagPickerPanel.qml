@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-Dialog {
+AppControls.Dialog {
     id: library
     objectName: "tagLibrary"
     required property QtObject theme
@@ -16,7 +16,7 @@ Dialog {
     title: qsTr("标签库")
     onAboutToShow: picker.resumeLookup()
     onAboutToHide: picker.stopLookup()
-    background: Rectangle { color: theme.panel; border.color: theme.borderStrong; radius: theme.radius }
+    background: Rectangle { color: theme.surfaceFill(theme.panel); border.color: theme.borderStrong; radius: theme.radius }
 
     contentItem: ColumnLayout {
         spacing: 10
@@ -45,7 +45,7 @@ Dialog {
                 onTextEdited: picker.setSearchText(text)
             }
             Label { text: qsTr("手动加入查询条件"); color: theme.secondaryText }
-            ComboBox {
+            AppControls.Choice {
                 id: groupMode; objectName: "tagGroupMode"
                 textRole: "label"; valueRole: "key"
                 model: [{key: "all", label: qsTr("全部包含")}, {key: "any", label: qsTr("包含任一")},
@@ -90,12 +90,12 @@ Dialog {
                 width: choices.cellWidth; height: choices.cellHeight
                 Rectangle {
                     anchors.fill: parent; anchors.margins: 3
-                    color: choice.modelData.selected ? theme.selected : theme.card
+                    color: theme.buttonFill(choice.modelData.selected ? theme.selected : theme.card)
                     border.color: choice.modelData.selected ? theme.accent : theme.border
                     radius: theme.smallRadius
                     RowLayout {
                         anchors.fill: parent; anchors.margins: 4; spacing: 1
-                        ItemDelegate {
+                        AppControls.RowButton {
                             id: selectTag
                             objectName: "chooseTag_" + choice.modelData.key
                             Layout.fillWidth: true; Layout.fillHeight: true; Layout.minimumWidth: 0
@@ -125,7 +125,12 @@ Dialog {
                                     }
                                 }
                             }
-                            background: Rectangle { color: selectTag.hovered ? theme.raised : "transparent"; radius: theme.smallRadius }
+                            background: Rectangle {
+                                color: selectTag.hovered ? theme.buttonFill(theme.raised) : "transparent"
+                                border.width: selectTag.visualFocus ? 2 : 0
+                                border.color: theme.accent
+                                radius: theme.smallRadius
+                            }
                             ToolTip.visible: hovered
                             ToolTip.text: aliases.text ? text + "\n" + aliases.text : text
                             property var pressedAction: null
@@ -135,7 +140,7 @@ Dialog {
                             }
                             onClicked: if (pressedAction && pressedAction.key === choice.modelData.name) picker.toggleTag(pressedAction.key, pressedAction.group)
                         }
-                        ToolButton {
+                        AppControls.Tool {
                             objectName: "starTag_" + choice.modelData.key
                             text: choice.modelData.favorite ? "★" : "☆"
                             Accessible.name: (choice.modelData.favorite ? qsTr("取消收藏 ") : qsTr("收藏 ")) + choice.modelData.displayText

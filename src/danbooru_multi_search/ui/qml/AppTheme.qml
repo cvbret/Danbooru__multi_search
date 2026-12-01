@@ -4,7 +4,7 @@ QtObject {
     readonly property bool dark: typeof appearanceController === "undefined"
                                  || appearanceController.effectiveDark
     readonly property real buttonBackgroundTransparency: typeof appearanceController === "undefined"
-                                                        ? 0 : appearanceController.buttonBackgroundTransparency
+                                                        ? 0 : appearanceController.displayButtonBackgroundTransparency
     readonly property color background: dark ? "#121419" : "#eef1f6"
     readonly property color panel: dark ? "#ec181b22" : "#efffffff"
     readonly property color surface: dark ? "#e820242c" : "#f5ffffff"
@@ -37,6 +37,41 @@ QtObject {
     readonly property int fontSize: 14
     readonly property int smallFontSize: 12
     readonly property int controlHeight: 40
+
+    function surfaceFill(baseColor: color): color {
+        return Qt.rgba(baseColor.r, baseColor.g, baseColor.b,
+                       baseColor.a * (1 - buttonBackgroundTransparency))
+    }
+
+    function buttonFill(baseColor: color): color {
+        return surfaceFill(baseColor)
+    }
+
+    function over(foreground, background) {
+        const alpha = foreground.a
+        return Qt.rgba(foreground.r * alpha + background.r * (1 - alpha),
+                       foreground.g * alpha + background.g * (1 - alpha),
+                       foreground.b * alpha + background.b * (1 - alpha), 1)
+    }
+
+    function luminance(color) {
+        function channel(value) {
+            return value <= 0.04045 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * channel(color.r) + 0.7152 * channel(color.g) + 0.0722 * channel(color.b)
+    }
+
+    function contrast(first, second) {
+        const a = luminance(first), b = luminance(second)
+        return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
+    }
+
+    function buttonText(original, fill, alreadyTransparent) {
+        if (buttonBackgroundTransparency === 0)
+            return original
+        const visibleFill = over(alreadyTransparent ? fill : surfaceFill(fill), over(surfaceFill(surface), background))
+        return contrast(text, visibleFill) > contrast(original, visibleFill) ? text : original
+    }
 
     function ratingColor(code) {
         if (code === "g") return "#3f8f5a"

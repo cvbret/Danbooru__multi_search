@@ -120,7 +120,7 @@ Item {
         }
     }
 
-    Popup {
+    AppControls.Popup {
         id: suggestionPopup
         objectName: "suggestionPopup"
         parent: Overlay.overlay
@@ -151,7 +151,7 @@ Item {
         }
 
         background: Rectangle {
-            color: theme.surface
+            color: theme.surfaceFill(theme.surface)
             border.color: theme.borderStrong
             radius: 8
         }
@@ -165,9 +165,9 @@ Item {
             implicitHeight: contentHeight
             onCountChanged: currentIndex = count > 0 ? 0 : -1
 
-            highlight: Rectangle { color: theme.selected; radius: theme.smallRadius }
+            highlight: Rectangle { color: theme.buttonFill(theme.selected); radius: theme.smallRadius }
 
-            delegate: ItemDelegate {
+            delegate: AppControls.RowButton {
                 id: suggestionRow
                 objectName: "suggestionRow_" + index
                 required property int index
@@ -254,7 +254,7 @@ Item {
             RowLayout {
                 Layout.fillWidth: true
                 Label { text: qsTr("本次最多查看"); color: theme.secondaryText }
-                SpinBox {
+                AppControls.Step {
                     objectName: "browseMaximum"; Layout.fillWidth: true
                     from: 1; to: 1000; editable: true
                     value: Number(controller.draftFormValues.candidateLimit || 1000)
@@ -284,7 +284,7 @@ Item {
                 color: theme.text
                 placeholderTextColor: theme.subtleText
                 background: Rectangle {
-                    color: theme.input
+                    color: theme.surfaceFill(theme.input)
                     radius: theme.smallRadius
                     border.width: advancedInput.activeFocus ? 2 : 1
                     border.color: advancedInput.activeFocus ? theme.accent : theme.borderStrong

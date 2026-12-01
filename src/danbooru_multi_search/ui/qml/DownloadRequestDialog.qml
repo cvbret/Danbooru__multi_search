@@ -3,7 +3,7 @@ import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
 
-Dialog {
+AppControls.Dialog {
     id: dialog
     objectName: "downloadRequestDialog"
     required property var controller
@@ -61,7 +61,7 @@ Dialog {
                 }
             }
             Label { text: qsTr("遇到同名文件时"); font.bold: true; color: theme.text }
-            ComboBox {
+            AppControls.Choice {
                 id: policy
                 objectName: "downloadConflictPolicy"
                 Layout.fillWidth: true
@@ -77,7 +77,7 @@ Dialog {
                 color: policy.currentValue === "overwrite" ? theme.warning : theme.secondaryText
                 wrapMode: Text.Wrap
             }
-            CheckBox { id: saveDefault; objectName: "saveDownloadDirectoryDefault"; text: qsTr("同时将本次目录保存为默认下载目录"); enabled: !dialog.controller.busy }
+            AppControls.Check { id: saveDefault; objectName: "saveDownloadDirectoryDefault"; text: qsTr("同时将本次目录保存为默认下载目录"); enabled: !dialog.controller.busy }
             Label { objectName: "downloadRequestError"; Layout.fillWidth: true; text: dialog.controller.errorText; visible: text.length > 0; color: theme.error; wrapMode: Text.Wrap }
             Label { Layout.fillWidth: true; text: qsTr("作品来源已经改变，请取消后重新选择。"); visible: !dialog.controller.pending.valid; color: theme.error; wrapMode: Text.Wrap }
             Flow {

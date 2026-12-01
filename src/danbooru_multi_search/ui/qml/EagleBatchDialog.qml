@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-Dialog {
+AppControls.Dialog {
     id: dialog
     objectName: "eagleBatchDialog"
     required property var controller
@@ -92,21 +92,21 @@ Dialog {
                 }
                 RowLayout {
                     visible: !dialog.selectedOnly
-                    ComboBox { id: mode; objectName: "batchCandidateMode"; model: [qsTr("从第一项开始"), qsTr("指定起始位置")] }
-                    SpinBox { id: position; objectName: "batchStartPosition"; visible: mode.currentIndex === 1; from: 1; to: 1000; editable: true; Accessible.name: qsTr("起始位置") }
+                    AppControls.Choice { id: mode; objectName: "batchCandidateMode"; model: [qsTr("从第一项开始"), qsTr("指定起始位置")] }
+                    AppControls.Step { id: position; objectName: "batchStartPosition"; visible: mode.currentIndex === 1; from: 1; to: 1000; editable: true; Accessible.name: qsTr("起始位置") }
                     Label { text: qsTr("数量"); color: dialog.theme.text }
-                    SpinBox { id: count; objectName: "batchCandidateCount"; from: 1; to: 100; value: 20; editable: true }
+                    AppControls.Step { id: count; objectName: "batchCandidateCount"; from: 1; to: 100; value: 20; editable: true }
                 }
-                CheckBox { id: more; objectName: "batchAllowMore"; text: qsTr("数量不足时在原查询限额内继续扫描"); visible: !dialog.selectedOnly && dialog.controller.pending.partial; enabled: visible && dialog.controller.pending.more }
+                AppControls.Check { id: more; objectName: "batchAllowMore"; text: qsTr("数量不足时在原查询限额内继续扫描"); visible: !dialog.selectedOnly && dialog.controller.pending.partial; enabled: visible && dialog.controller.pending.more }
                 Label { text: qsTr("文件类型（不勾选表示不限）"); color: dialog.theme.text }
                 Flow {
                     Layout.fillWidth: true
-                    Repeater { id: types; model: [{key:"static",name:qsTr("静态图")},{key:"gif",name:"GIF"},{key:"webm",name:"WebM"},{key:"mp4",name:"MP4"}]; CheckBox { required property var modelData; objectName: "batchType_" + modelData.key; text: modelData.name } }
+                    Repeater { id: types; model: [{key:"static",name:qsTr("静态图")},{key:"gif",name:"GIF"},{key:"webm",name:"WebM"},{key:"mp4",name:"MP4"}]; AppControls.Check { required property var modelData; objectName: "batchType_" + modelData.key; text: modelData.name } }
                 }
                 Label { text: qsTr("内容分级（不勾选表示不限）"); color: dialog.theme.text }
                 Flow {
                     Layout.fillWidth: true
-                    Repeater { id: ratings; model: [{key:"g",name:qsTr("一般")},{key:"s",name:qsTr("敏感")},{key:"q",name:qsTr("可疑")},{key:"e",name:qsTr("露骨")}]; CheckBox { required property var modelData; objectName: "batchRating_" + modelData.key; text: modelData.name } }
+                    Repeater { id: ratings; model: [{key:"g",name:qsTr("一般")},{key:"s",name:qsTr("敏感")},{key:"q",name:qsTr("可疑")},{key:"e",name:qsTr("露骨")}]; AppControls.Check { required property var modelData; objectName: "batchRating_" + modelData.key; text: modelData.name } }
                 }
                 RowLayout {
                     Layout.fillWidth: true
@@ -115,20 +115,20 @@ Dialog {
                 }
                 RowLayout {
                     Label { text: qsTr("清晰度"); color: dialog.theme.text }
-                    ComboBox { id: quality; objectName: "batchMediaQuality"; model: [qsTr("原图"),qsTr("较大图片"),qsTr("预览图")] }
-                    ComboBox { id: fallback; objectName: "batchMediaFallback"; visible: quality.currentIndex === 0; model: [qsTr("缺原图时记录失败"),qsTr("缺原图时使用较大图片"),qsTr("缺原图时使用预览图")] }
+                    AppControls.Choice { id: quality; objectName: "batchMediaQuality"; model: [qsTr("原图"),qsTr("较大图片"),qsTr("预览图")] }
+                    AppControls.Choice { id: fallback; objectName: "batchMediaFallback"; visible: quality.currentIndex === 0; model: [qsTr("缺原图时记录失败"),qsTr("缺原图时使用较大图片"),qsTr("缺原图时使用预览图")] }
                 }
                 RowLayout {
                     Label { text: qsTr("重复作品"); color: dialog.theme.text }
-                    ComboBox { id: duplicates; objectName: "batchDuplicatePolicy"; model: [qsTr("跳过"),qsTr("更新已有素材的标签和注释")] }
+                    AppControls.Choice { id: duplicates; objectName: "batchDuplicatePolicy"; model: [qsTr("跳过"),qsTr("更新已有素材的标签和注释")] }
                 }
                 Label { text: qsTr("附加元数据"); color: dialog.theme.text }
                 Flow {
                     Layout.fillWidth: true
-                    CheckBox { id: general; text: qsTr("普通标签"); objectName: "batchIncludeGeneral" }
-                    CheckBox { id: meta; text: qsTr("元数据标签"); objectName: "batchIncludeMeta" }
-                    CheckBox { id: chinese; text: qsTr("已有中文标签"); objectName: "batchIncludeChinese" }
-                    CheckBox { id: query; text: qsTr("查询条件"); objectName: "batchIncludeQuery" }
+                    AppControls.Check { id: general; text: qsTr("普通标签"); objectName: "batchIncludeGeneral" }
+                    AppControls.Check { id: meta; text: qsTr("元数据标签"); objectName: "batchIncludeMeta" }
+                    AppControls.Check { id: chinese; text: qsTr("已有中文标签"); objectName: "batchIncludeChinese" }
+                    AppControls.Check { id: query; text: qsTr("查询条件"); objectName: "batchIncludeQuery" }
                 }
                 Label {
                     Layout.fillWidth: true; visible: text.length > 0; color: dialog.theme.error; wrapMode: Text.Wrap
