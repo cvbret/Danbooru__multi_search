@@ -48,6 +48,7 @@ def _confirmed_import(result: EagleResult | None) -> bool:
 
 class _EagleWorker(QObject):
     completed = Signal(object)
+    progress = Signal(str, str)
 
     def __init__(self, factory: EagleBackendFactory, closing: Event) -> None:
         super().__init__()
@@ -63,8 +64,13 @@ class _EagleWorker(QObject):
 
         try:
             with self._factory(stopped, time.monotonic() + 15) as backend:
-                if backend.validate_media is None:
-                    backend = replace(backend, validate_media=validate_eagle_media)
+                observer = backend.progress
+                def report(stage: str) -> None:
+                    if observer:
+                        observer(stage)
+                    if not stopped():
+                        self.progress.emit(request.request_id, stage)
+                backend = replace(backend, validate_media=backend.validate_media or validate_eagle_media, progress=report)
                 result = execute_eagle_request(request, backend, stopped)
         except Exception as exc:
             if _confirmed_import(result):
@@ -104,6 +110,7 @@ class EagleRuntime(QObject):
     """
     changed = Signal()
     completed = Signal(object)
+    progress = Signal(str, str)
     _dispatch = Signal(object, object, object)
 
     def __init__(
@@ -151,9 +158,15 @@ class EagleRuntime(QObject):
         self._worker.moveToThread(self._thread)
         self._dispatch.connect(self._worker.execute, Qt.ConnectionType.QueuedConnection)
         self._worker.completed.connect(self._worker_done, Qt.ConnectionType.QueuedConnection)
+        self._worker.progress.connect(self._worker_progress, Qt.ConnectionType.QueuedConnection)
         self._thread.finished.connect(self._worker.deleteLater)
         self._stopped = False
         self._thread.start()
+
+    @Slot(str, str)
+    def _worker_progress(self, request_id: str, stage: str) -> None:
+        if not self._closing and not self.cancelling and self._request and self._request.request_id == request_id:
+            self.progress.emit(request_id, stage)
 
     def start(self, request: EagleRequest) -> bool:
         if self._closing or not self.availability.available or self.busy:

@@ -819,6 +819,11 @@ ApplicationWindow {
                             pressedAction = null
                         }
                     }
+                    ActionButton {
+                        objectName: "openEagleTaskHistory"
+                        text: qsTr("采集任务")
+                        onClicked: eagleBatchDialog.showHistory()
+                    }
                 }
                 Label { Layout.fillWidth: true; visible: text.length > 0; text: eagleBatch.errorText; color: theme.error; wrapMode: Text.Wrap }
                 Label { Layout.fillWidth: true; text: downloadUi.errorText || downloadUi.noticeText; visible: text.length > 0; color: downloadUi.errorText.length ? theme.error : theme.secondaryText; wrapMode: Text.Wrap }

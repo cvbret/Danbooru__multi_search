@@ -63,6 +63,36 @@ def test_selection_preserves_first_gallery_order_and_original_positions(mode, ex
         assert chosen[0] is first
 
 
+def test_default_twenty_candidates_keep_first_distinct_gallery_ids_in_order(setup):
+    harness, service, _supplement, factory, results = setup
+    unique = tuple(_post(identifier, "cat") for identifier in range(55, 30, -1))
+    rows = (
+        unique[0], replace(unique[0], score=999), *unique[1:8], unique[3],
+        *unique[8:16], unique[9], *unique[16:], unique[0], unique[-1],
+    )
+    criteria = CandidateCriteria()
+    expected_ids = tuple(range(55, 35, -1))
+    assert len(rows) == 30 and len(unique) == 25
+    selected = select_candidates(rows, criteria)
+    assert tuple(post.id for post in selected) == expected_ids
+    assert selected[0] is unique[0]
+
+    harness.controller.start_latest(limits=QueryExecutionLimits(page_size=50))
+    harness.dispatch()
+    harness.succeed(rows)
+    source = service.capture()
+    assert len(source.posts) == 25
+    assert service.prepare(source, criteria, "default-twenty")
+    assert len(results) == 1
+    result = results[0]
+    assert result.token == "default-twenty" and result.requested_count == 20
+    assert tuple(post.id for post in result.posts) == expected_ids
+    assert len({post.id for post in result.posts}) == 20
+    assert (result.scanned_candidates, result.remote_rows) == (25, 30)
+    assert not result.error_code
+    assert len(harness.factory.attempts) == 1 and factory.attempts == []
+
+
 def test_four_restrictions_exclude_unknown_scores_and_do_not_modify_posts():
     good = replace(_post(4, "cat", score=5), file_ext="gif", rating="s", fav_count=8)
     posts = (
@@ -142,7 +172,7 @@ def test_supplement_never_resets_spent_query_limits(setup, limit):
     limits = QueryExecutionLimits(page_size=2, candidate_limit=2 if limit == "candidates" else 1000)
     _begin(harness, limits=limits)
     if limit == "time":
-        harness.clock.value = 59.8
+        harness.clock.value = limits.active_time_limit_seconds - 0.2
         harness.controller.cancel()
     source = service.capture()
     service.prepare(source, CandidateCriteria(count=4), "limits")
@@ -157,6 +187,29 @@ def test_supplement_never_resets_spent_query_limits(setup, limit):
     assert tuple(post.id for post in results[0].posts) == (1, 2)
     assert ("候选扫描上限" if limit == "candidates" else "活动时间上限") in results[0].reason
     assert not results[0].error_code
+
+
+def test_supplement_initial_running_notification_has_a_valid_active_checkpoint(setup):
+    harness, service, supplement, factory, results = setup
+    _begin(harness)
+    harness.controller.cancel()
+    captured = []
+    errors = []
+
+    def capture(_snapshot):
+        try:
+            captured.append(supplement.export_checkpoint())
+        except ValueError as exc:
+            errors.append(exc)
+
+    supplement.snapshotChanged.connect(capture)
+    assert service.prepare(service.capture(), CandidateCriteria(count=3), "activity")
+    assert not errors and captured
+    assert captured[0].state is QueryExecutionState.RUNNING and captured[0].active
+    harness.dispatch()
+    assert len(factory.attempts) == 1
+    factory.attempts[0].completion(TaskAttemptResult.success((_post(3, "dog"),)))
+    assert not errors and len(results) == 1
 
 
 @pytest.mark.parametrize("change", ["new_query", "view", "close"])
@@ -240,3 +293,35 @@ def test_query_finishes_between_capture_and_confirmation_uses_correct_snapshot(s
     assert result.scanned_candidates == (3 if allow_more else 2)
     assert result.remote_rows == (3 if allow_more else 2)
     assert factory.attempts == []
+
+
+def test_saved_preparation_resumes_original_scope_after_gallery_query_was_replaced(setup):
+    harness, service, _supplement, factory, results = setup
+    _begin(harness)
+    source = service.capture()
+    service.prepare(source, CandidateCriteria(count=3), "prepare")
+    saved = service.capture_preparation("prepare", settle=True)
+    assert not saved.checkpoint.execution.active
+    assert saved.checkpoint.execution.counts.unique_candidates == 2
+    service.cancel("prepare")
+    harness.controller.start_latest()
+    harness.dispatch()
+    harness.succeed(())
+    assert not service.source_current(saved)
+    assert service.resume_saved(saved, CandidateCriteria(count=3), "restored")
+    harness.dispatch()
+    assert [(attempt.tags, attempt.page) for attempt in factory.attempts] == [("dog", 1)]
+    factory.attempts[-1].completion(TaskAttemptResult.success((_post(3, "dog"),)))
+    assert tuple(post.id for post in results[-1].posts) == (1, 2, 3)
+    assert harness.model.posts == ()
+
+
+def test_abnormal_active_preparation_retains_unknown_time_and_does_not_start_new_scan(setup):
+    harness, service, _supplement, factory, results = setup
+    _begin(harness)
+    source = service.capture()
+    assert source.checkpoint.execution.active
+    assert service.resume_saved(source, CandidateCriteria(count=3), "abnormal")
+    assert factory.attempts == []
+    assert "无法确认剩余活动时间" in results[-1].reason
+    assert tuple(post.id for post in results[-1].posts) == (1, 2)

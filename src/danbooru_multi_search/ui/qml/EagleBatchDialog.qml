@@ -11,15 +11,22 @@ AppControls.Dialog {
     property bool selectedOnly: false
     property bool submitted: false
     property string sourceToken: ""
-    readonly property var progress: controller.progress
     signal chooseTarget()
     parent: Overlay.overlay
     anchors.centerIn: parent
-    width: Math.min(620, parent ? parent.width - 24 : 620)
+    width: Math.min(submitted ? 760 : 620, parent ? parent.width - 24 : 620)
     height: Math.min(700, parent ? parent.height - 24 : 700)
     modal: true
-    closePolicy: controller.busy ? Popup.NoAutoClose : Popup.CloseOnEscape | Popup.CloseOnPressOutside
-    title: submitted ? qsTr("Eagle 采集进度") : selectedOnly ? qsTr("采集已勾选作品") : qsTr("采集当前查询结果")
+    closePolicy: Popup.CloseOnEscape
+    title: submitted ? (controller.history.detail.key ? qsTr("采集任务详情") : qsTr("采集任务"))
+                     : selectedOnly ? qsTr("采集已勾选作品") : qsTr("采集当前查询结果")
+    onClosed: controller.history.dismiss()
+
+    function showHistory() {
+        submitted = true
+        controller.history.showList()
+        open()
+    }
 
     function showScope(token, selected) {
         if (!token || controller.pending.token !== token) return
@@ -136,46 +143,13 @@ AppControls.Dialog {
                 }
             }
         }
-        ColumnLayout {
-            Label { text: dialog.progress.label; color: dialog.theme.text; font.bold: true; font.pixelSize: 20 }
-            Label {
-                Layout.fillWidth: true; color: dialog.theme.text; wrapMode: Text.Wrap
-                text: qsTr("计划 %1 件 · 候选 %2 件 · 已处理 %3 件\n成功 %4 件 · 跳过 %5 件 · 失败或待核实 %6 件")
-                    .arg(dialog.progress.planned).arg(dialog.progress.count).arg(dialog.progress.processed)
-                    .arg(dialog.progress.success).arg(dialog.progress.skipped).arg(dialog.progress.failed)
-            }
-            Label { Layout.fillWidth: true; color: dialog.theme.secondaryText; wrapMode: Text.Wrap; text: dialog.progress.scope }
-            Label { Layout.fillWidth: true; color: dialog.theme.warning; visible: text.length > 0; wrapMode: Text.Wrap; text: dialog.progress.reason }
-            Label { color: dialog.theme.text; visible: dialog.progress.current.length > 0; text: qsTr("当前作品 #%1").arg(dialog.progress.current) }
-            Label { Layout.fillWidth: true; color: dialog.theme.secondaryText; wrapMode: Text.Wrap; text: qsTr("开始 %1").arg(dialog.progress.started) + (dialog.progress.ended ? qsTr(" · 结束 %1").arg(dialog.progress.ended) : "") }
-            ListView {
-                id: results; objectName: "batchImportItems"
-                Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: 6
-                model: dialog.controller.rows
-                ScrollBar.vertical: ScrollBar {}
-                delegate: Label {
-                    required property var modelData
-                    width: ListView.view.width - 12
-                    wrapMode: Text.WrapAnywhere; textFormat: Text.PlainText; color: dialog.theme.text
-                    text: "#" + modelData.key + " · " + (modelData.message || modelData.state)
-                        + (modelData.quality ? " · " + modelData.quality + " " + modelData.format.toUpperCase() : "")
-                        + (modelData.detail ? "\n" + modelData.detail : "")
-                }
-            }
-        }
+        EagleTaskHistory { controller: dialog.controller.history; theme: dialog.theme }
     }
     footer: RowLayout {
         Item { Layout.fillWidth: true }
         ActionButton {
-            objectName: "closeEagleBatch"; text: dialog.controller.busy ? qsTr("取消采集") : qsTr("关闭")
-            enabled: dialog.progress.phase !== "cancelling"
-            property string pressedToken: ""
-            onPressed: pressedToken = dialog.controller.busy ? dialog.progress.token : ""
-            onClicked: {
-                if (pressedToken) dialog.controller.cancel(pressedToken)
-                else if (!dialog.controller.busy) dialog.close()
-                pressedToken = ""
-            }
+            objectName: "closeEagleBatch"; text: qsTr("关闭")
+            onClicked: dialog.close()
         }
         ActionButton {
             objectName: "confirmEagleBatch"; text: qsTr("开始采集"); primary: true; Layout.rightMargin: 12
@@ -184,8 +158,10 @@ AppControls.Dialog {
             property var pressedAction: null
             onPressed: pressedAction = {token: dialog.sourceToken, revision: dialog.connection.revision, options: dialog.options()}
             onClicked: {
-                if (pressedAction && dialog.controller.confirm(pressedAction.token, pressedAction.revision, pressedAction.options))
+                if (pressedAction && dialog.controller.confirm(pressedAction.token, pressedAction.revision, pressedAction.options)) {
                     dialog.submitted = true
+                    dialog.controller.history.openTask(dialog.controller.lastTaskId)
+                }
                 pressedAction = null
             }
         }

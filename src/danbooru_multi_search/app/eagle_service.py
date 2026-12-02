@@ -76,6 +76,7 @@ class EagleBackend:
     post_sent: Callable[[], bool]
     imports: EagleImportRepository | None = None
     validate_media: Callable[[Path, str], None] | None = None
+    progress: Callable[[str], None] | None = None
 
 
 EagleBackendFactory: TypeAlias = Callable[

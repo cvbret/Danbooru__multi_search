@@ -1,7 +1,9 @@
 import json
 from contextlib import contextmanager
 from dataclasses import replace
+from types import SimpleNamespace
 
+import pytest
 from PySide6.QtCore import QObject
 from PySide6.QtNetwork import QNetworkAccessManager
 from PySide6.QtTest import QTest
@@ -20,7 +22,8 @@ from tests.test_qml_eagle import press
 from tests.test_qml_favorites import click, item, wait
 
 
-def test_gallery_collects_three_posts_through_download_worker_and_repository(tmp_path, eagle_server, monkeypatch):
+@pytest.fixture
+def gallery_servers(tmp_path, eagle_server, monkeypatch):
     png = _png()
     response = ServerResponse(png, headers={"Content-Type": "image/png"})
     media = eagle_server(response, response)
@@ -33,11 +36,13 @@ def test_gallery_collects_three_posts_through_download_worker_and_repository(tmp
     query_server = eagle_server(ServerResponse(json.dumps(posts).encode(), headers={"Content-Type": "application/json"}))
     base_url = query_server.base_url.split("/api/")[0]
     remote = _Server()
+    remote.search_hook = None
 
     def factory(_configured_bridge, database_path):
         @contextmanager
         def backend(cancelled, deadline):
             bridge = _Bridge(remote)
+            bridge.search_hook = remote.search_hook
             yield EagleBackend(bridge, lambda: bridge.sent, EagleImportRepository(Database(database_path)))
         return backend
 
@@ -45,8 +50,15 @@ def test_gallery_collects_three_posts_through_download_worker_and_repository(tmp
     runtime = initialize_runtime(tmp_path)
     services = replace(runtime.platform.services, eagle=EagleWebApiBridge(query_server.base_url))
     runtime = replace(runtime, platform=PlatformAdapter(runtime.platform.capabilities, services))
-    manager = QNetworkAccessManager()
-    engine, bridge = create_m2_qml_test_engine(APPLICATION, danbooru_base_url=base_url, runtime=runtime, network_manager=manager)
+    def open_engine():
+        return create_m2_qml_test_engine(APPLICATION, danbooru_base_url=base_url, runtime=runtime,
+                                         network_manager=QNetworkAccessManager())
+    return SimpleNamespace(remote=remote, media=media, query=query_server, runtime=runtime, open_engine=open_engine)
+
+
+def test_gallery_collects_three_posts_through_download_worker_and_repository(gallery_servers):
+    remote, media, query_server, runtime = gallery_servers.remote, gallery_servers.media, gallery_servers.query, gallery_servers.runtime
+    engine, bridge = gallery_servers.open_engine()
     root, session = engine.rootObjects()[0], bridge.parent()
     dialog = root.findChild(QObject, "eagleBatchDialog")
     panel = root.findChild(QObject, "eaglePanel")

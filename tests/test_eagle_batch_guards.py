@@ -12,6 +12,7 @@ from danbooru_multi_search.app.eagle_service import EagleResult, EagleSnapshot
 from danbooru_multi_search.danbooru.query_types import QueryExecutionLimits
 from danbooru_multi_search.danbooru.result_processing import ResultSortDirection, ResultSortField, ResultSortSpec
 from danbooru_multi_search.integrations.eagle.contracts import EagleConnectionInfo, EagleFolderInfo, EagleLibraryInfo
+from danbooru_multi_search.storage import Database
 from danbooru_multi_search.ui.detail_navigation import DetailNavigationController
 from danbooru_multi_search.ui.details import DanbooruDetailController
 from danbooru_multi_search.ui.eagle import EagleController
@@ -76,6 +77,7 @@ def context(tmp_path):
     single_job, single, batch = create_eagle_import_controllers(
         eagle, navigation, bridge, selection, SimpleNamespace(known_pools_for=lambda _id: ()),
         "https://example.invalid", network, query.queue, tmp_path / "staging", owner,
+        database=Database(tmp_path / "favorites.sqlite3"),
     )
     assert eagle.refresh()
     runtime.connect_library()
@@ -89,11 +91,11 @@ def context(tmp_path):
         yield _Context(query, selection, eagle, runtime, single_job, single, batch, detail)
     finally:
         eagle.shutdown()
-        batch.job.begin_shutdown()
+        batch.service.begin_shutdown()
         single_job.begin_shutdown()
         if runtime.active_request is not None:
             runtime.cancel()
-        batch.job.finish_shutdown()
+        batch.service.finish_shutdown()
         single_job.finish_shutdown()
         selection.shutdown()
         favorites.shutdown()

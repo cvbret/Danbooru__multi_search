@@ -73,7 +73,10 @@ from danbooru_multi_search.ui.pool_downloads import PoolDownloadController
 from danbooru_multi_search.ui.pool_progress import PoolProgressController
 from danbooru_multi_search.ui.eagle import EagleController
 from danbooru_multi_search.ui.eagle_batch import EagleBatchController
+from danbooru_multi_search.app.eagle_import_metadata import task_post_metadata
 from danbooru_multi_search.app.eagle_batch import EagleBatchJob
+from danbooru_multi_search.app.eagle_tasks import EagleTaskService
+from danbooru_multi_search.storage.eagle_tasks import EagleTaskRepository
 from danbooru_multi_search.app.query_candidates import QueryCandidateService
 from danbooru_multi_search.ui.eagle_import import EagleImportController
 from danbooru_multi_search.app.eagle_import_job import EagleImportJob
@@ -134,7 +137,7 @@ def create_eagle_import_controllers(
     eagle: EagleController, navigation: DetailNavigationController, query: M2QueryBridgeController,
     selection: GallerySelectionController, pools: PoolBrowserController, base_url: str,
     network_manager: QNetworkAccessManager, task_queue: BoundedTaskQueue, staging_root: Path,
-    parent: QObject | None = None,
+    parent: QObject | None = None, *, database: Database,
 ) -> tuple[EagleImportJob, EagleImportController, EagleBatchController]:
     def item_job() -> EagleImportJob:
         downloader = DanbooruDownloadController(
@@ -148,8 +151,16 @@ def create_eagle_import_controllers(
         query.core_controller, supplement, is_closing=lambda: query.closing or query.detached, parent=parent,
     )
     batch_job = EagleBatchJob(candidates, item_job(), parent)
-    batch = EagleBatchController(batch_job, eagle, selection, query, navigation.detail_controller.translation_store,
-                                 pools, base_url, lambda: bool(single.stage), parent)
+    store = navigation.detail_controller.translation_store
+    service = EagleTaskService(
+        EagleTaskRepository(database), batch_job, api_source=lambda: base_url,
+        locks_directory=staging_root.parent / "eagle-task-locks",
+        metadata_for=lambda post, options: task_post_metadata(post, options, store.snapshot.records_by_name, pools.known_pools_for(post.id)),
+        is_single_busy=lambda: bool(single.stage), parent=parent,
+    )
+    batch = EagleBatchController(batch_job, eagle, selection, query, service, lambda: bool(single.stage), parent)
+    single.changed.connect(batch.history.refresh)
+    eagle.changed.connect(batch.history.refresh)
     detail = EagleImportController(single, eagle, navigation, query, pools, parent, batch_busy=lambda: batch_job.busy)
     return single, detail, batch
 
@@ -291,7 +302,7 @@ class _UiSession(QObject):
         self.eagle_import_job, self.eagle_import, self.eagle_batch = create_eagle_import_controllers(
             self.eagle, self.detail_navigation, self.query_bridge, self.gallery_selection, self.pool_browser,
             danbooru_base_url, self.network_manager, self.task_queue,
-            (runtime.paths.data_dir if runtime else temporary_path) / "eagle-imports", self,
+            (runtime.paths.data_dir if runtime else temporary_path) / "eagle-imports", self, database=database,
         )
         self.query_executor.executionBound.connect(lambda event: self.pool_navigation.invalidate())
         self.favorite_transfer = FavoriteTransferController(database.path, self.favorite_controller, self.write_access, self)
@@ -389,7 +400,7 @@ class _UiSession(QObject):
         steps = (
             self.eagle.shutdown,
             self.eagle_import_job.begin_shutdown,
-            self.eagle_batch.job.begin_shutdown,
+            self.eagle_batch.service.begin_shutdown,
             self.eagle_runtime.begin_shutdown,
             self.pool_downloads.shutdown,
             self.pool_download_manager.begin_shutdown,
@@ -414,7 +425,7 @@ class _UiSession(QObject):
             self.favorite_transfer.shutdown,
             self.eagle_runtime.shutdown,
             self.eagle_import_job.finish_shutdown,
-            self.eagle_batch.job.finish_shutdown,
+            self.eagle_batch.service.finish_shutdown,
             self.pool_download_manager.finish_shutdown,
             self.pool_progress.finish_shutdown,
             self.checkpoint_service.finish_shutdown,
@@ -460,7 +471,7 @@ class _UiSession(QObject):
             and self.eagle._closed
             and self.eagle_runtime.shutdown_completed
             and self.eagle_import_job.closed and not self.eagle_import_job.stage
-            and self.eagle_batch.job.closed and not self.eagle_batch.job.busy
+            and self.eagle_batch.service.shutdown_completed
             and self.favorite_transfer.shutdown_completed
             and self.download_manager.closed
             and self.download_ui._closed

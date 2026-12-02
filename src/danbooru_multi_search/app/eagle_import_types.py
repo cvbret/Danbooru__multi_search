@@ -57,8 +57,14 @@ class EaglePostImportRequest:
     requested_quality: MediaQuality = MediaQuality.ORIGINAL
     fallback_quality: MediaQuality | None = None
     selected_quality: MediaQuality | None = None
+    intent_id: str | None = None
 
     def __post_init__(self) -> None:
+        if self.intent_id is not None and (
+            not isinstance(self.intent_id, str) or len(self.intent_id) != 32
+            or any(char not in "0123456789abcdef" for char in self.intent_id)
+        ):
+            raise ValueError("The persistent import intent identifier is invalid.")
         if not isinstance(self.library_identifier, str) or not self.library_identifier.strip():
             raise ValueError("A captured Eagle library identifier is required.")
         if self.folder_identifier is not None and (not isinstance(self.folder_identifier, str) or not self.folder_identifier.strip()):

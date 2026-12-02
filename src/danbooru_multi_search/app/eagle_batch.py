@@ -16,7 +16,7 @@ from danbooru_multi_search.app.query_candidates import (
 from danbooru_multi_search.danbooru.models import DanbooruPost
 
 
-_ITEM_ERRORS = frozenset({
+ITEM_FAILURE_CODES = frozenset({
     "eagle_media_download", "eagle_media_staging", "eagle_missing_original", "eagle_missing_media",
     "eagle_file_invalid", "eagle_file_changed", "eagle_file_hash_failed", "eagle_invalid_metadata",
     "eagle_duplicate_conflict", "eagle_search_incomplete",
@@ -54,18 +54,20 @@ class EagleBatchJob(QObject):
         self.started = ""
         self.ended = ""
         self.closed = False
+        self.before_change: Callable[[], bool] | None = None
         candidates.completed.connect(self._prepared)
         item_job.changed.connect(self._item_changed)
 
     @property
     def busy(self) -> bool:
-        return self.phase in {"preparing", "running", "cancelling"}
+        return self.phase in {"preparing", "running", "pausing", "cancelling"}
 
     def start(self, source: CandidateSource, criteria: CandidateCriteria,
-              build: Callable[[DanbooruPost], EaglePostImportRequest]) -> bool:
+              build: Callable[[DanbooruPost], EaglePostImportRequest], *,
+              token: str | None = None, saved: bool = False) -> bool:
         if self.closed or self.busy or self.item_job.runtime.busy:
             return False
-        token = uuid4().hex
+        token = token or uuid4().hex
         self.token = token
         self.items = []
         self.index = 0
@@ -76,17 +78,45 @@ class EagleBatchJob(QObject):
         self.reason = ""
         self.started = datetime.now().astimezone().isoformat(timespec="seconds")
         self.ended = ""
-        self.changed.emit()
+        self._publish()
         if self.phase != "preparing" or self.token != token or self.closed:
             return False
         try:
-            accepted = self.candidates.prepare(source, criteria, token)
+            prepare = self.candidates.resume_saved if saved else self.candidates.prepare
+            accepted = prepare(source, criteria, token)
         except ValueError as exc:
             self._end("stopped", str(exc))
             return False
         if not accepted and self.phase == "preparing" and self.token == token:
             self._end("stopped", "查询来源已改变，无法准备候选作品。")
         return accepted
+
+    def run_items(
+        self, items: list[BatchImportItem], build: Callable[[DanbooruPost], EaglePostImportRequest],
+        *, token: str, planned: int, scope: str = "", started: str = "",
+    ) -> bool:
+        """Run a persisted fixed list; only rows explicitly marked waiting run."""
+        if self.closed or self.busy or self.item_job.runtime.busy:
+            return False
+        self.token, self.items, self._build = token, items, build
+        self.index, self.planned, self.scope = 0, planned, scope
+        self.started = started or datetime.now().astimezone().isoformat(timespec="seconds")
+        self.phase, self.reason, self.ended = "running", "", ""
+        self._next.start(0)
+        self._publish()
+        return self.phase == "running" and self.token == token and not self.closed
+
+    def _publish(self) -> None:
+        token = self.token
+        if self.before_change is not None and not self.before_change():
+            if self.token != token:
+                return
+            self._next.stop()
+            self.phase = "pausing" if self._awaiting else "paused"
+            if self._awaiting:
+                self.item_job.cancel()
+        if not self.closed and self.token == token:
+            self.changed.emit()
 
     def _prepared(self, result: CandidateResult) -> None:
         if self.closed or self.phase != "preparing" or result.token != self.token:
@@ -104,22 +134,29 @@ class EagleBatchJob(QObject):
             return
         self.phase = "running"
         self._next.start(0)
-        self.changed.emit()
+        self._publish()
 
     def _advance(self) -> None:
         if self.closed or self.phase != "running" or self._awaiting:
             return
+        while self.index < len(self.items) and self.items[self.index].state != "waiting":
+            self.index += 1
         if self.index >= len(self.items):
             self._end("completed")
             return
         item = self.items[self.index]
+        token, build = self.token, self._build
         try:
-            payload = self._build(item.post)
+            payload = build(item.post)
         except (TypeError, ValueError) as exc:
+            if self.closed or self.token != token or self.phase != "running":
+                return
             item.state, item.detail = "failed", str(exc)
             self.index += 1
             self._next.start(0)
-            self.changed.emit()
+            self._publish()
+            return
+        if self.closed or self.token != token or self.phase != "running":
             return
         self._awaiting = True
         if not self.item_job.start(payload) and self._awaiting:
@@ -128,13 +165,13 @@ class EagleBatchJob(QObject):
             item.detail = "Eagle 正在处理其他请求或当前不可用。"
             self._end("stopped", item.detail)
 
-    def _item_changed(self) -> None:
-        if self.closed or not self._awaiting:
+    def _item_changed(self, *, allow_closed: bool = False) -> None:
+        if (self.closed and not allow_closed) or not self._awaiting:
             return
         item = self.items[self.index]
         if self.item_job.stage:
-            item.state = self.item_job.stage
-            self.changed.emit()
+            item.state = getattr(self.item_job, "display_stage", self.item_job.stage)
+            self._publish()
             return
         result = self.item_job.result
         if result is None:
@@ -151,13 +188,15 @@ class EagleBatchJob(QObject):
         else:
             item.state = "failed"
         self.index += 1
-        if self.phase == "cancelling":
+        if self.closed or self.phase == "pausing":
+            self._end("paused")
+        elif self.phase == "cancelling":
             self._end("cancelled")
-        elif result.uncertain or (item.state in {"failed", "cancelled"} and result.error_code not in _ITEM_ERRORS):
+        elif result.uncertain or (item.state in {"failed", "cancelled"} and result.error_code not in ITEM_FAILURE_CODES):
             self._end("stopped", f"作品 #{item.post.id} 未能确认导入条件，后续作品已停止。")
         else:
             self._next.start(0)
-            self.changed.emit()
+            self._publish()
 
     def _end(self, phase: str, reason: str = "") -> None:
         self._next.stop()
@@ -168,8 +207,23 @@ class EagleBatchJob(QObject):
         for item in self.items[self.index:]:
             if item.state == "waiting":
                 item.state = "not_started"
-        if not self.closed:
-            self.changed.emit()
+        self._publish()
+
+    def pause(self, token: str) -> bool:
+        """Stop scheduling while retaining confirmations delivered by the worker."""
+        if self.closed or not self.busy or token != self.token:
+            return False
+        previous = self.phase
+        self.phase = "pausing"
+        self._next.stop()
+        if previous == "preparing":
+            self.candidates.cancel(token)
+        if self._awaiting:
+            self.item_job.cancel()
+            self._publish()
+        else:
+            self._end("paused")
+        return True
 
     def cancel(self, token: str) -> bool:
         if self.closed or not self.busy or self.phase == "cancelling" or token != self.token:
@@ -182,7 +236,7 @@ class EagleBatchJob(QObject):
         if self._awaiting:
             self.item_job.cancel()
             if self._awaiting:
-                self.changed.emit()
+                self._publish()
         else:
             self._end("cancelled")
         return True
@@ -196,6 +250,8 @@ class EagleBatchJob(QObject):
 
     def finish_shutdown(self) -> None:
         self.item_job.finish_shutdown()
+        if self._awaiting and self.item_job.result is not None:
+            self._item_changed(allow_closed=True)
         self._awaiting = False
         if self.busy:
-            self._end("cancelled")
+            self._end("paused")

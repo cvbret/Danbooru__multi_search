@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from datetime import datetime, timezone
 import json
 import re
@@ -14,13 +14,31 @@ from danbooru_multi_search.app.eagle_import_types import (
     normalized_post_url,
 )
 from danbooru_multi_search.danbooru.post_validation import validate_post_values
-from danbooru_multi_search.danbooru.models import MediaQuality
+from danbooru_multi_search.core.eagle_tasks import TaskOptions
+from danbooru_multi_search.core.pools import DanbooruPool
+from danbooru_multi_search.danbooru.models import DanbooruPost, MediaQuality
+from danbooru_multi_search.danbooru.query_definition import GalleryQueryDefinition
+from danbooru_multi_search.danbooru.tag_types import TagSuggestion
+from danbooru_multi_search.storage.query_serialization import encode_query_definition
 
 
 _BEGIN = "[DanbooruMultiSearch:v1]"
 _END = "[/DanbooruMultiSearch:v1]"
 _BLOCK = re.compile(r"^\[DanbooruMultiSearch:v1\]\r?\n(.*?)^\[/DanbooruMultiSearch:v1\](?=\r?$)", re.MULTILINE | re.DOTALL)
 _HASH = re.compile(r"[0-9a-f]{64}\Z")
+
+
+def import_query_text(definition: GalleryQueryDefinition | None, include: bool) -> str:
+    return encode_query_definition(definition) if include and definition else ""
+
+
+def task_post_metadata(post: DanbooruPost, options: TaskOptions, translations: Mapping[str, TagSuggestion],
+                       pools: tuple[DanbooruPool, ...]) -> tuple[tuple[tuple[str, tuple[str, ...]], ...], str]:
+    names = (*post.artist_tags, *post.character_tags, *post.copyright_tags,
+             *(post.general_tags if options.include_general else ()), *(post.meta_tags if options.include_meta else ()))
+    aliases = tuple((name, translations[name].chinese_names) for name in names if name in translations) if options.include_chinese else ()
+    known_pools = "已知：" + "、".join(f"{pool.name} (#{pool.id})" for pool in pools) if pools else "未取得"
+    return aliases, known_pools
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,6 +51,8 @@ class EagleAnnotationMarker:
     start: int
     end: int
     source_sha256: str | None = None
+    intent_id: str | None = None
+    intent_kind: str = ""
 
 
 def _pairs(values: list[tuple[str, object]]) -> dict[str, object]:
@@ -66,6 +86,13 @@ def annotation_markers(value: str) -> tuple[EagleAnnotationMarker, ...]:
             token = data.get("attempt_token")
             digest = data.get("sha256")
             source_digest = data.get("source_sha256", digest)
+            intent = data.get("intent_id")
+            intent_kind = data.get("intent_kind", "")
+            if intent is not None and (
+                not isinstance(intent, str) or re.fullmatch("[0-9a-f]{32}", intent) is None
+                or intent_kind not in {"imported", "updated"}
+            ):
+                continue
             if not isinstance(library, str) or not library:
                 continue
             if not isinstance(post_id, str) or not post_id.isascii() or not post_id.isdecimal() or len(post_id) > 19:
@@ -82,6 +109,7 @@ def annotation_markers(value: str) -> tuple[EagleAnnotationMarker, ...]:
                 continue
             result.append(EagleAnnotationMarker(
                 library, number, page_url, digest, token, match.start(), match.end(), source_digest,
+                intent, intent_kind,
             ))
         except (ValueError, TypeError, RecursionError):
             continue
@@ -130,6 +158,7 @@ def build_annotation(
     attempt_token: str,
     source_sha256: str | None = None,
     previous: str = "",
+    intent_kind: str = "imported",
     quality: MediaQuality | None = None,
     extension: str | None = None,
     creating: bool = False,
@@ -159,6 +188,9 @@ def build_annotation(
             "导入时间": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         },
     }
+    if request.intent_id is not None:
+        data["intent_id"] = request.intent_id
+        data["intent_kind"] = intent_kind
     if quality is not None and extension is not None:
         data["details"]["本次采集清晰度"] = quality.label
         data["details"]["本次采集文件格式"] = extension

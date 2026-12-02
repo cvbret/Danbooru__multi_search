@@ -6,17 +6,15 @@ from dataclasses import dataclass
 from PySide6.QtCore import QObject, Property, Signal, Slot
 
 from danbooru_multi_search.app.eagle_batch import EagleBatchJob
-from danbooru_multi_search.app.eagle_import_types import EaglePostImportRequest
+from danbooru_multi_search.app.eagle_tasks import EagleTaskService
+from danbooru_multi_search.app.eagle_import_metadata import import_query_text
+from danbooru_multi_search.core.eagle_tasks import TaskOptions
 from danbooru_multi_search.app.query_candidates import CandidateCriteria, CandidateSelectionMode, CandidateSource
-from danbooru_multi_search.danbooru.models import DanbooruPost
 from danbooru_multi_search.danbooru.result_processing import PostFileCategory
-from danbooru_multi_search.danbooru.tag_translation import TagTranslationStore
-from danbooru_multi_search.storage.query_serialization import encode_query_definition
-from danbooru_multi_search.ui.details import build_post_page_url
+from danbooru_multi_search.ui.eagle_tasks import EagleTaskHistoryController, PHASE_LABELS
 from danbooru_multi_search.ui.eagle import EagleController
 from danbooru_multi_search.ui.eagle_import import post_import_result_text
 from danbooru_multi_search.ui.gallery_selection import GallerySelectionController
-from danbooru_multi_search.ui.pools import PoolBrowserController
 from danbooru_multi_search.ui.query_state import M2QueryBridgeController
 
 
@@ -27,10 +25,6 @@ _STATES = {
     "not_started": "未开始",
 }
 _QUALITY = {"original": "原图", "large": "较大图片", "preview": "预览图"}
-_PHASES = {
-    "preparing": "正在准备候选作品", "running": "正在采集", "cancelling": "正在取消",
-    "cancelled": "已取消", "stopped": "已停止", "completed": "采集结束",
-}
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,11 +48,13 @@ class EagleBatchController(QObject):
     changed = Signal()
 
     def __init__(self, job: EagleBatchJob, eagle: EagleController, selection: GallerySelectionController,
-                 query: M2QueryBridgeController, translations: TagTranslationStore, pools: PoolBrowserController,
-                 base_url: str, single_busy: Callable[[], bool], parent: QObject | None = None) -> None:
+                 query: M2QueryBridgeController, service: EagleTaskService,
+                 single_busy: Callable[[], bool], parent: QObject | None = None) -> None:
         super().__init__(parent)
         self.job, self._eagle, self._selection = job, eagle, selection
-        self._translations, self._pools, self._base_url = translations, pools, base_url
+        self.service = service
+        self._history = EagleTaskHistoryController(service, self)
+        self._last_task = ""
         self._single_busy = single_busy
         self._draft: _Draft | None = None
         self._error = ""
@@ -66,6 +62,14 @@ class EagleBatchController(QObject):
         selection.changed.connect(self.changed)
         query.galleryChanged.connect(self.changed)
         query.core_controller.executor.executionBound.connect(lambda _: self.changed.emit())
+
+    @Property(QObject, constant=True)
+    def history(self):
+        return self._history
+
+    @Property(str, notify=changed)
+    def lastTaskId(self):
+        return self._last_task
 
     @Property(bool, notify=changed)
     def busy(self) -> bool:
@@ -139,35 +143,31 @@ class EagleBatchController(QObject):
             self._error = str(exc)
             self.changed.emit()
             return False
-        query_text = encode_query_definition(draft.source.checkpoint.definition) if flags["query"] else ""
-        translations = self._translations.snapshot.records_by_name
-
-        def payload(post: DanbooruPost) -> EaglePostImportRequest:
-            names = (*post.artist_tags, *post.character_tags, *post.copyright_tags,
-                     *(post.general_tags if flags["general"] else ()), *(post.meta_tags if flags["meta"] else ()))
-            aliases = tuple((name, translations[name].chinese_names) for name in names if name in translations) if flags["chinese"] else ()
-            pools = self._pools.known_pools_for(post.id)
-            return EaglePostImportRequest(
-                target[0], target[1], post, build_post_page_url(self._base_url, post.id),
-                update_duplicates=flags["update"], include_general=flags["general"], include_meta=flags["meta"],
-                include_chinese=flags["chinese"], translations=aliases, query_text=query_text,
-                pool_text=("已知：" + "、".join(f"{pool.name} (#{pool.id})" for pool in pools)) if pools else "未取得",
-                requested_quality=quality, fallback_quality=fallback,
-            )
-
+        query_text = import_query_text(draft.source.checkpoint.definition, flags["query"])
+        options = TaskOptions(
+            draft.source.checkpoint.source, target[0], target[1], self._eagle.library["name"], self._eagle.target["name"],
+            update_duplicates=flags["update"], include_general=flags["general"], include_meta=flags["meta"],
+            include_chinese=flags["chinese"], query_text=query_text, requested_quality=quality, fallback_quality=fallback,
+        )
         self._draft = None
-        return self.job.start(draft.source, criteria, payload)
+        self._last_task = self.service.create(draft.source, criteria, options)
+        if not self._last_task:
+            self._error = self.service.error
+            if self._current(draft):
+                self._draft = draft
+        self.changed.emit()
+        return bool(self._last_task)
 
     @Property("QVariantMap", notify=changed)
     def progress(self) -> dict:
-        job = self.job
-        counts = [item.state for item in job.items]
-        return {"token": job.token, "phase": job.phase, "label": _PHASES.get(job.phase, ""),
-                "planned": job.planned, "count": len(job.items), "processed": job.index,
-                "success": sum(counts.count(v) for v in ("imported", "updated")), "skipped": counts.count("skipped"),
-                "failed": counts.count("failed") + counts.count("uncertain"), "reason": job.reason, "scope": job.scope,
-                "started": job.started, "ended": job.ended,
-                "current": str(job.items[job.index].post.id) if job.busy and job.index < len(job.items) else ""}
+        record = self.service.current_record
+        if record is None:
+            return {"token": "", "phase": "", "label": "", "planned": 0, "count": 0, "processed": 0,
+                    "success": 0, "skipped": 0, "failed": 0, "reason": "", "scope": "", "started": "", "ended": "", "current": ""}
+        stats = self.service.statistics(record)
+        return {**stats, "token": record.owner, "phase": record.phase, "label": PHASE_LABELS.get(record.phase, ""),
+                "planned": record.planned, "reason": record.reason, "scope": record.scope,
+                "started": record.started_at or "", "ended": record.ended_at or "", "current": stats["current_post_id"] or ""}
 
     @Property("QVariantList", notify=changed)
     def rows(self) -> list[dict]:
@@ -183,4 +183,5 @@ class EagleBatchController(QObject):
 
     @Slot(str, result=bool)
     def cancel(self, token: str) -> bool:
-        return self.job.cancel(token)
+        record = self.service.current_record
+        return bool(record and record.owner == token and self.service.cancel(record.task_id, record.revision))

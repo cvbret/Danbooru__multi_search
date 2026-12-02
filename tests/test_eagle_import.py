@@ -463,3 +463,51 @@ def test_pending_update_recovers_content_alias_and_url_only_without_claiming_wro
     assert context.server.items[item_id].url == original.url
     assert context.repository.find_attempts("library-A", work.post.id, None) == ()
     assert len(context.server.writes) == (2 if duplicate == "content" else 1)
+
+
+@pytest.mark.parametrize("failure", ["lost_response", "database_error"])
+def test_persistent_update_intent_recovers_confirmation_without_repeating_update(context, monkeypatch, failure):
+    assert run(context).import_result.state == "imported"
+    work = replace(context.work, update_duplicates=True, intent_id="b" * 32)
+    original_save = context.repository.save
+    original_update = context.bridge.update_item_metadata
+    if failure == "lost_response":
+        def lost(*args, **kwargs):
+            original_update(*args, **kwargs)
+            return ValueResult.unavailable("eagle_timeout", "response lost")
+        monkeypatch.setattr(context.bridge, "update_item_metadata", lost)
+    else:
+        def fail_save(*args, **kwargs):
+            raise DatabaseError("confirmation write failed")
+        monkeypatch.setattr(context.repository, "save", fail_save)
+    assert run(context, work=work).uncertain
+    assert len(context.server.writes) == 2
+    monkeypatch.setattr(context.repository, "save", original_save)
+    monkeypatch.setattr(context.bridge, "update_item_metadata", original_update)
+    restored = EagleImportRepository(Database(context.database.path))
+    confirmed = run(context, work=replace(work, file_path=None), precheck=True, repository=restored)
+    assert confirmed.import_result.state == "updated" and not confirmed.uncertain
+    assert confirmed.import_result.reason == "confirmed_intent"
+    assert restored.find_attempts("library-A", 321, None) == ()
+    assert len(context.server.writes) == 2
+    confirmed_again = run(context, work=replace(work, file_path=None), precheck=True, repository=restored)
+    assert confirmed_again.import_result.state == "updated" and len(context.server.writes) == 2
+    fresh_intent = replace(work, intent_id="c" * 32)
+    assert run(context, work=fresh_intent, repository=restored).import_result.state == "updated"
+    assert len(context.server.writes) == 3
+
+
+def test_actual_file_check_and_post_boundaries_report_distinct_progress(context):
+    stages = []
+
+    def progress(stage):
+        assert not context.bridge.sent
+        stages.append(stage)
+
+    backend = EagleBackend(context.bridge, lambda: context.bridge.sent, context.repository,
+                           validate_media=lambda _path, _extension: None, progress=progress)
+    result = execute_eagle_request(
+        EagleRequest("progress", EagleOperation.IMPORT_POST, post_import=context.work), backend, lambda: False,
+    )
+    assert result.import_result.state == "imported"
+    assert stages == ["checking_file", "import_post"]

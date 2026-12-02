@@ -344,15 +344,16 @@ class DanbooruMultiBranchExecutor(QObject):
         self.executionBound.emit(QueryExecutionBound(session.execution_id, binding_token))
         if not self._is_active_session(session):
             return session.execution_id
+        self._resume_active_time(session)
+        if not self._is_active_session(session):
+            return session.execution_id
         self._publish(session)
         if not self._is_active_session(session):
             return session.execution_id
-        self._resume_active_time(session)
-        if self._is_active_session(session):
-            if session.uncommitted is not None:
-                self._submit_page(session, session.uncommitted)
-            else:
-                self._submit_next_page(session)
+        if session.uncommitted is not None:
+            self._submit_page(session, session.uncommitted)
+        else:
+            self._submit_next_page(session)
         return session.execution_id
 
     def checkpoint_failed(self, message: str) -> None:

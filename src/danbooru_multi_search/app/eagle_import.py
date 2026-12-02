@@ -28,6 +28,7 @@ class EagleImportBackend(Protocol):
     post_sent: Callable[[], bool]
     imports: EagleImportRepository | None
     validate_media: Callable[[Path, str], None] | None
+    progress: Callable[[str], None] | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -62,6 +63,23 @@ class _PostImporter:
     def check(self) -> None:
         if self.cancelled():
             raise EaglePostImportError("eagle_cancelled", "The Eagle import was cancelled.")
+
+    def progress(self, stage: str) -> None:
+        if self.backend.progress is not None:
+            self.backend.progress(stage)
+        self.check()
+
+    def completed_intent(self, candidate: _Candidate | None) -> str | None:
+        if candidate is None or self.request.intent_id is None:
+            return None
+        matches = [
+            marker for marker in self.markers(candidate.item)
+            if marker.intent_id == self.request.intent_id
+            and marker.post_id == self.request.post.id and marker.page_url == self.page_url
+        ]
+        if len(matches) > 1:
+            raise EaglePostImportError("eagle_duplicate_conflict", "Multiple blocks claim the same import intent.")
+        return matches[0].intent_kind if matches else None
 
     def take(self, call):
         self.check()
@@ -281,6 +299,7 @@ class _PostImporter:
             if self.request.file_path is None:
                 raise EaglePostImportError("eagle_file_invalid", "A local media file is required.")
             original = self.file_quality == MediaQuality.ORIGINAL
+            self.progress("checking_file")
             self.file_extension = (self.request.post.file_ext if original
                                    else self.request.file_path.suffix.lstrip(".").lower())
             self.checked = check_import_file(
@@ -293,6 +312,9 @@ class _PostImporter:
         self.resolve_attempts(digest)
         candidate = self.candidates(digest)
         self.item_identifier = None
+        completed = self.completed_intent(candidate)
+        if completed:
+            return self.result(completed, candidate=candidate, reason="confirmed_intent")
         if candidate and (not self.request.update_duplicates or candidate.item.is_deleted):
             self.save_candidate(candidate, digest)
             return self.result("skipped", candidate=candidate,
@@ -310,6 +332,10 @@ class _PostImporter:
         # A previous owner may have completed between our empty lookup and claim.
         # Always rebuild both local and remote facts after acquiring our claim.
         candidate = self.candidates(digest)
+        completed = self.completed_intent(candidate)
+        if completed:
+            self.save_candidate(candidate, digest, token=self.token)
+            return self.result(completed, candidate=candidate, reason="confirmed_intent")
         if candidate and (not self.request.update_duplicates or candidate.item.is_deleted):
             self.save_candidate(candidate, digest, token=self.token)
             return self.result("skipped", candidate=candidate,
@@ -323,7 +349,9 @@ class _PostImporter:
             source_sha256=digest, attempt_token=self.token,
             previous=candidate.item.annotation if candidate else "",
             quality=self.file_quality, extension=self.file_extension, creating=candidate is None,
+            intent_kind="updated" if candidate else "imported",
         )
+        self.progress("import_post")
         assert_file_unchanged(self.checked)
         if candidate:
             self.item_identifier = candidate.item.identifier

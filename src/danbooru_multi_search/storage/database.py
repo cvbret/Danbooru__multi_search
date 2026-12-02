@@ -423,6 +423,33 @@ MIGRATIONS = (
             )""",
         ),
     ),
+    Migration(
+        version=14,
+        name="eagle_collection_tasks",
+        statements=(
+            """CREATE TABLE eagle_tasks (
+                task_id TEXT PRIMARY KEY NOT NULL,
+                revision INTEGER NOT NULL CHECK (typeof(revision) = 'integer' AND revision >= 0),
+                owner TEXT NOT NULL, phase TEXT NOT NULL,
+                created_at TEXT NOT NULL, updated_at TEXT NOT NULL, started_at TEXT, ended_at TEXT,
+                next_index INTEGER NOT NULL CHECK (next_index BETWEEN 0 AND 100),
+                planned INTEGER NOT NULL CHECK (planned BETWEEN 0 AND 100),
+                scope TEXT NOT NULL, reason TEXT NOT NULL,
+                criteria_json TEXT NOT NULL, options_json TEXT NOT NULL
+            )""",
+            """CREATE INDEX eagle_tasks_history ON eagle_tasks(created_at DESC, task_id DESC)""",
+            """CREATE TABLE eagle_task_sources (
+                task_id TEXT PRIMARY KEY NOT NULL REFERENCES eagle_tasks(task_id) ON DELETE CASCADE,
+                source_json TEXT NOT NULL
+            )""",
+            """CREATE TABLE eagle_task_items (
+                task_id TEXT NOT NULL REFERENCES eagle_tasks(task_id) ON DELETE CASCADE,
+                position INTEGER NOT NULL CHECK (position BETWEEN 0 AND 99),
+                state TEXT NOT NULL, processed INTEGER NOT NULL CHECK(processed IN (0,1)), item_json TEXT NOT NULL,
+                PRIMARY KEY(task_id, position)
+            )""",
+        ),
+    ),
 )
 
 

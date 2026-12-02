@@ -394,7 +394,7 @@ def _create_window(tmp_path):
     eagle = EagleController(eagle_runtime)
     eagle_import_job, eagle_import, eagle_batch = create_eagle_import_controllers(
         eagle, detail_navigation, bridge, selection, pool_browser, "https://example.invalid",
-        network_manager, task_queue, tmp_path / "eagle-imports",
+        network_manager, task_queue, tmp_path / "eagle-imports", database=database,
     )
     pool_reader.changed.connect(download_ui.refresh_snapshot_source)
     collection.poolRequested.connect(pool_navigation.openFavoritePool)
@@ -488,7 +488,7 @@ def _close_window(values) -> None:
     values["picker"].shutdown()
     values["eagle"].shutdown()
     values["eagle_import_job"].begin_shutdown()
-    values["eagle_batch"].job.begin_shutdown()
+    values["eagle_batch"].service.begin_shutdown()
     values["eagle_runtime"].begin_shutdown()
     values["pool_downloads"].shutdown()
     values["pool_download_manager"].begin_shutdown()
@@ -507,7 +507,7 @@ def _close_window(values) -> None:
     values["transfer"].shutdown()
     values["eagle_runtime"].shutdown()
     values["eagle_import_job"].finish_shutdown()
-    values["eagle_batch"].job.finish_shutdown()
+    values["eagle_batch"].service.finish_shutdown()
     values["pool_download_manager"].finish_shutdown()
     values["pool_progress"].finish_shutdown()
     values["collection"].shutdown()
@@ -1064,7 +1064,7 @@ def test_refresh_retry_view_and_history_buttons_each_call_once(tmp_path):
         bridge = view_values["bridge"]
         _click(root, _find(root, "searchButton"))
         executor.accept_first_page()
-        form = default_query_form_values()
+        form = dict(bridge.draftFormValues)
         form["minimumScore"] = "10"
         assert bridge.updateDraftForm(form) is True
         assert bridge.canApplyView is True

@@ -3,8 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
-from enum import StrEnum
+from dataclasses import dataclass, replace
 from uuid import uuid4
 
 from PySide6.QtCore import QObject, Signal
@@ -15,145 +14,20 @@ from danbooru_multi_search.danbooru.query_controller import M2QueryCoordinator
 from danbooru_multi_search.danbooru.query_execution import DanbooruMultiBranchExecutor
 from danbooru_multi_search.danbooru.query_types import (
     ACTIVE_EXECUTION_STATES,
-    DEFAULT_CANDIDATE_LIMIT,
     QueryExecutionSnapshot,
     QueryExecutionState,
     QueryLimitReason,
 )
 from danbooru_multi_search.danbooru.result_processing import (
-    PostFileCategory,
     build_query_result_session,
-    matches_file_category,
     process_query_snapshot,
 )
 
 
-DEFAULT_CANDIDATE_COUNT = 20
-MAX_CANDIDATE_COUNT = 100
-
-
-class CandidateSelectionMode(StrEnum):
-    FIRST = "first"
-    FROM_POSITION = "from_position"
-    SELECTED = "selected"
-
-
-@dataclass(frozen=True, slots=True)
-class CandidateCriteria:
-    mode: CandidateSelectionMode = CandidateSelectionMode.FIRST
-    count: int = DEFAULT_CANDIDATE_COUNT
-    start: int = 1
-    file_categories: frozenset[PostFileCategory] | None = None
-    ratings: frozenset[str] | None = None
-    minimum_score: int | None = None
-    minimum_fav_count: int | None = None
-    allow_more: bool = True
-
-    def __post_init__(self) -> None:
-        if not isinstance(self.mode, CandidateSelectionMode):
-            raise ValueError("候选选择方式无效。")
-        if type(self.count) is not int or not 1 <= self.count <= MAX_CANDIDATE_COUNT:
-            raise ValueError("单次采集数量必须为 1 至 100 的整数。")
-        if type(self.start) is not int or not 1 <= self.start <= DEFAULT_CANDIDATE_LIMIT:
-            raise ValueError(f"起始位置必须为 1 至 {DEFAULT_CANDIDATE_LIMIT} 的整数。")
-        if self.file_categories is not None and (
-            not isinstance(self.file_categories, frozenset)
-            or not self.file_categories
-            or any(not isinstance(value, PostFileCategory) for value in self.file_categories)
-        ):
-            raise ValueError("文件类型必须为至少一种有效类型。")
-        if self.ratings is not None and (
-            not isinstance(self.ratings, frozenset)
-            or not self.ratings
-            or any(type(value) is not str or value not in {"g", "s", "q", "e"} for value in self.ratings)
-        ):
-            raise ValueError("内容分级无效。")
-        if self.minimum_score is not None and type(self.minimum_score) is not int:
-            raise ValueError("最低得分必须为整数。")
-        if self.minimum_fav_count is not None and (
-            type(self.minimum_fav_count) is not int or self.minimum_fav_count < 0
-        ):
-            raise ValueError("最低收藏数必须为非负整数。")
-        if type(self.allow_more) is not bool:
-            raise ValueError("补页选项必须为布尔值。")
-
-
-@dataclass(frozen=True, slots=True)
-class CandidateSource:
-    identifier: str
-    operation_id: int
-    execution_id: int
-    view_generation: int
-    model_revision: int
-    posts: tuple[DanbooruPost, ...]
-    selected_keys: tuple[str, ...]
-    checkpoint: QueryCheckpoint
-    snapshot: QueryExecutionSnapshot
-    range_description: str
-
-    @property
-    def partial(self) -> bool:
-        return self.checkpoint.execution.state is not QueryExecutionState.COMPLETE
-
-    @property
-    def can_load_more(self) -> bool:
-        execution = self.checkpoint.execution
-        return execution.active or not execution.resume_reason
-
-
-@dataclass(frozen=True, slots=True)
-class CandidateResult:
-    token: str
-    posts: tuple[DanbooruPost, ...]
-    requested_count: int
-    reason: str
-    partial: bool
-    scanned_candidates: int
-    remote_rows: int
-    error_code: str = ""
-
-
-def select_candidates(
-    posts: tuple[DanbooruPost, ...],
-    criteria: CandidateCriteria,
-    *,
-    selected_keys: tuple[str, ...] = (),
-) -> tuple[DanbooruPost, ...]:
-    """Apply extra restrictions in gallery order, keeping the first row per ID.
-
-    The 1-based start belongs to the original deduplicated gallery, before the
-    additional restrictions. Manual selection never discovers unselected rows.
-    """
-    if not isinstance(criteria, CandidateCriteria):
-        raise TypeError("criteria must be CandidateCriteria")
-    if not isinstance(posts, tuple) or any(not isinstance(post, DanbooruPost) for post in posts):
-        raise TypeError("posts must be a tuple of DanbooruPost values")
-    by_id: dict[int, DanbooruPost] = {}
-    for post in posts:
-        by_id.setdefault(post.id, post)
-    unique = tuple(by_id.values())
-    if criteria.mode is CandidateSelectionMode.SELECTED:
-        keys = frozenset(selected_keys)
-        if not 1 <= len(keys) <= MAX_CANDIDATE_COUNT:
-            raise ValueError("请勾选 1 至 100 张作品。")
-        ordered = tuple(post for post in unique if str(post.id) in keys)
-    else:
-        ordered = unique[criteria.start - 1:] if criteria.mode is CandidateSelectionMode.FROM_POSITION else unique
-    output = []
-    for post in ordered:
-        extension = post.file_ext.casefold()
-        if criteria.file_categories is not None and not matches_file_category(extension, criteria.file_categories):
-            continue
-        if criteria.ratings is not None and post.rating not in criteria.ratings:
-            continue
-        if criteria.minimum_score is not None and (post.score is None or post.score < criteria.minimum_score):
-            continue
-        if criteria.minimum_fav_count is not None and (post.fav_count is None or post.fav_count < criteria.minimum_fav_count):
-            continue
-        output.append(post)
-        if criteria.mode is not CandidateSelectionMode.SELECTED and len(output) >= criteria.count:
-            break
-    return tuple(output)
+from danbooru_multi_search.danbooru.query_candidate_types import (
+    DEFAULT_CANDIDATE_COUNT, MAX_CANDIDATE_COUNT, CandidateCriteria,
+    CandidateSelectionMode, CandidateSource, CandidateResult, select_candidates,
+)
 
 
 @dataclass(slots=True)
@@ -163,6 +37,7 @@ class _Preparation:
     token: str
     generation: int
     supplement_started: bool = False
+    detached: bool = False
 
 
 class QueryCandidateService(QObject):
@@ -175,6 +50,7 @@ class QueryCandidateService(QObject):
     """
 
     completed = Signal(object)
+    progressChanged = Signal(object)
 
     def __init__(
         self,
@@ -247,9 +123,26 @@ class QueryCandidateService(QObject):
 
     def prepare(self, source: CandidateSource, criteria: CandidateCriteria, token: str) -> bool:
         """Freeze immediately when possible, otherwise scan within saved quotas."""
+        return self._prepare(source, criteria, token, detached=False)
+
+    def resume_saved(self, source: CandidateSource, criteria: CandidateCriteria, token: str) -> bool:
+        """Resume an explicitly selected saved scope without using the live gallery."""
+        return self._prepare(source, criteria, token, detached=True)
+
+    def _scope_current(self, source: CandidateSource, detached: bool) -> bool:
+        if not detached:
+            return self.source_current(source)
+        return (
+            not self._closed and not self._is_closing() and not self._query.closed
+            and source.checkpoint.source == self._query.checkpoint_source
+        )
+
+    def _prepare(
+        self, source: CandidateSource, criteria: CandidateCriteria, token: str, *, detached: bool,
+    ) -> bool:
         if not isinstance(criteria, CandidateCriteria) or not isinstance(token, str) or not token:
             raise ValueError("候选请求参数无效。")
-        if not self.source_current(source):
+        if not self._scope_current(source, detached):
             return False
         posts = select_candidates(source.posts, criteria, selected_keys=source.selected_keys)
         self._generation += 1
@@ -257,9 +150,9 @@ class QueryCandidateService(QObject):
         previous = self._preparation
         if previous is not None:
             self._finish(previous, (), None, "已取消上一次候选准备。", "cancelled")
-        if generation != self._generation or not self.source_current(source):
+        if generation != self._generation or not self._scope_current(source, detached):
             return False
-        preparation = _Preparation(source, criteria, token, generation)
+        preparation = _Preparation(source, criteria, token, generation, detached=detached)
         self._preparation = preparation
         requested = self._requested(preparation)
         if criteria.mode is CandidateSelectionMode.SELECTED or len(posts) >= requested:
@@ -273,18 +166,19 @@ class QueryCandidateService(QObject):
         if not criteria.allow_more:
             self._finish(preparation, posts, source.snapshot, "仅使用打开窗口时已加载的结果，符合条件的作品不足。")
             return True
-        processed = self._query.last_processed
+        processed = None if detached else self._query.last_processed
         current = processed.source_snapshot if processed is not None else source.snapshot
         if processed is not None:
             posts = select_candidates(processed.posts, criteria, selected_keys=source.selected_keys)
             if len(posts) >= requested:
                 self._finish(preparation, posts, current, "已在原查询扫描范围内取得指定候选。")
                 return True
-        if current is not None and current.state in ACTIVE_EXECUTION_STATES:
+        if not detached and current is not None and current.state in ACTIVE_EXECUTION_STATES:
             return True
-        checkpoint = self._query.capture_checkpoint()
+        checkpoint = source.checkpoint if detached else self._query.capture_checkpoint()
         if checkpoint.execution.resume_reason:
-            self._finish(preparation, posts, current, self._reason(current))
+            reason = checkpoint.execution.resume_reason if detached and checkpoint.execution.active else self._reason(current)
+            self._finish(preparation, posts, current, reason)
             return True
         preparation.supplement_started = True
         try:
@@ -293,6 +187,51 @@ class QueryCandidateService(QObject):
             if self._current(preparation):
                 self._finish(preparation, posts, current, str(exc), "preparation_failed")
         return True
+
+    def capture_preparation(self, token: str, *, settle: bool = False) -> CandidateSource | None:
+        """Capture accepted rows, uncommitted page and spent time for this job.
+
+        A normal pause accounts time now and marks only the task's copy stopped;
+        the independently running gallery query is not cancelled.
+        """
+        preparation = self._preparation
+        if preparation is None or preparation.token != token:
+            return None
+        original = preparation.source
+        if preparation.supplement_started:
+            checkpoint = replace(original.checkpoint, execution=self._supplement.export_checkpoint())
+        elif preparation.detached:
+            checkpoint = original.checkpoint
+        else:
+            checkpoint = self._query.capture_checkpoint()
+        return self._captured_source(original, checkpoint, settle=settle)
+
+    def capture_source(self, source: CandidateSource, *, settle: bool = False) -> CandidateSource:
+        """Capture before a preparation has reached its first request boundary."""
+        if not self.source_current(source):
+            return source
+        return self._captured_source(source, self._query.capture_checkpoint(), settle=settle)
+
+    @staticmethod
+    def _captured_source(
+        original: CandidateSource, checkpoint: QueryCheckpoint, *, settle: bool,
+    ) -> CandidateSource:
+        execution = checkpoint.execution
+        if settle and execution.active:
+            execution = replace(execution, state=QueryExecutionState.PARTIAL_CANCELLED, active=False)
+            checkpoint = replace(checkpoint, execution=execution)
+        by_id = {post.id: post for post in execution.candidates}
+        snapshot = QueryExecutionSnapshot(
+            original.execution_id, execution.state, execution.counts,
+            tuple(by_id[key] for key in execution.matched_ids), execution.branches,
+            execution.limit_reason, execution.failure, execution.persistence_error,
+        )
+        processed = process_query_snapshot(
+            snapshot, build_query_result_session(snapshot.execution_id, execution.plan),
+            checkpoint.runtime_filter, checkpoint.definition.sort_spec,
+        )
+        return replace(original, posts=processed.posts, checkpoint=checkpoint, snapshot=snapshot,
+                       range_description=processed.range_description)
 
     def cancel(self, token: str) -> bool:
         """Cancel only this preparation and its supplemental metadata request."""
@@ -314,7 +253,7 @@ class QueryCandidateService(QObject):
     def _current(self, preparation: _Preparation) -> bool:
         return (
             self._preparation is preparation and preparation.generation == self._generation
-            and self.source_current(preparation.source)
+            and self._scope_current(preparation.source, preparation.detached)
         )
 
     @staticmethod
@@ -325,19 +264,19 @@ class QueryCandidateService(QObject):
 
     def _source_replaced(self, _event: object) -> None:
         preparation = self._preparation
-        if preparation is not None:
+        if preparation is not None and not preparation.detached:
             self._generation += 1
             self._finish(preparation, (), None, "查询已经切换，请重新选择候选。", "source_changed")
 
     def _check_source(self, _event: object = None) -> None:
         preparation = self._preparation
-        if preparation is not None and not self.source_current(preparation.source):
+        if preparation is not None and not self._scope_current(preparation.source, preparation.detached):
             self._generation += 1
             self._finish(preparation, (), None, "查询来源已经改变，候选准备已停止。", "source_changed")
 
     def _query_result(self, _event: object) -> None:
         preparation = self._preparation
-        if preparation is None or preparation.supplement_started:
+        if preparation is None or preparation.supplement_started or preparation.detached:
             return
         if not self._current(preparation):
             self._check_source()
@@ -378,6 +317,11 @@ class QueryCandidateService(QObject):
     def _accept(
         self, preparation: _Preparation, posts: tuple[DanbooruPost, ...], snapshot: QueryExecutionSnapshot,
     ) -> None:
+        source = self.capture_preparation(preparation.token)
+        if source is not None:
+            self.progressChanged.emit(source)
+        if not self._current(preparation):
+            return
         selected = select_candidates(posts, preparation.criteria, selected_keys=preparation.source.selected_keys)
         if len(selected) >= self._requested(preparation):
             self._finish(preparation, selected, snapshot, "已在原查询扫描范围内取得指定候选。")
@@ -417,7 +361,7 @@ class QueryCandidateService(QObject):
         )
         if preparation.supplement_started:
             self._supplement.cancel()
-        if not self.source_current(preparation.source) and not error_code:
+        if not self._scope_current(preparation.source, preparation.detached) and not error_code:
             result = CandidateResult(
                 preparation.token, (), result.requested_count,
                 "查询来源已经改变，候选准备已停止。", result.partial,
