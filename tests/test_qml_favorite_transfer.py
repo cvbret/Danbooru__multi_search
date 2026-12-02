@@ -101,6 +101,8 @@ def test_dialog_uses_one_immutable_preview_cancel_then_import_refreshes_collecti
         assert len(repository.list_favorites()) == 2
         assert not controller.confirmImport(token)
         assert session.favorite_collection.selectedCount == 0
+        assert session.favorite_collection.totalCount == 1
+        assert session.favorite_collection.applyFilters({"kind": "all"})
         assert session.favorite_collection.totalCount == 2
         assert network.requests == []
     finally:

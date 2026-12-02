@@ -64,6 +64,12 @@ def test_official_tag_labels_follow_selection_favorites_and_translation_changes(
         click(root, item(root, "closeTagLibrary"))
         assert "cat（家猫）" in item(root, "selectedTag_cat").property("text")
         click(root, item(root, "favoritesNavigationButton"))
+        kind_filter = item(root, "favoriteKindFilter")
+        assert kind_filter.property("currentValue") == "post"
+        assert kind_filter.property("currentText") == "图片"
+        assert session.favorite_collection.totalCount == 0
+        assert kind_filter.setProperty("currentValue", "general")
+        kind_filter.activated.emit(kind_filter.property("currentIndex"))
         key = f"favoriteObjectName_{saved.id}"
         assert wait(lambda: find(root, key) is not None)
         assert item(root, key).property("text") == "cat（家猫）"

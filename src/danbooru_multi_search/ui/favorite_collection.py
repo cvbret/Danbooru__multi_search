@@ -56,9 +56,10 @@ class FavoriteCollectionController(QObject):
         self._pending: _Pending | None = None
         self._return_snapshot = None
         self._restore_application = None
-        self._filters = FavoriteFilter()
+        default_kind = FavoriteObjectType.POST
+        self._filters = FavoriteFilter(object_type=default_kind)
         self._sorting = FavoriteSort()
-        self._form = {"scope": "all", "folderKey": "", "kind": "all", "exactTag": "", "exactArtist": "", "rating": "all", "sortField": "favorited_at", "sortDirection": "descending"}
+        self._form = {"scope": "all", "folderKey": "", "kind": default_kind.value, "exactTag": "", "exactArtist": "", "rating": "all", "sortField": "favorited_at", "sortDirection": "descending"}
         favorites.collectionChanged.connect(self._collection_changed)
         favorites.stateChanged.connect(self.changed)
         favorites.busyChanged.connect(self.changed)

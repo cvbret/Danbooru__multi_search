@@ -30,6 +30,7 @@ def test_saved_series_pool_entry_preserves_selection_and_return_position(tmp_pat
     repository, shared, controller, navigation, browse = collection(tmp_path)
     saved = repository.add_favorite(FavoriteCandidate.for_pool(7, "series"))
     controller.setActive(True)
+    assert controller.applyFilters({"kind": "pool"})
     controller.setSelected(str(saved.id), True, controller.generation)
     requested = []
     controller.poolRequested.connect(requested.append)
@@ -49,6 +50,7 @@ def test_more_than_one_thousand_loads_and_select_loaded_means_loaded_only(tmp_pa
     repository.add_favorites(tuple(FavoriteCandidate.for_pool(i, f"Pool {i}") for i in range(1, 1052)))
     assert controller.loadedCount == 0
     controller.setActive(True)
+    assert controller.applyFilters({"kind": "pool"})
     assert controller.totalCount == 1051
     assert controller.loadedCount == 200
     controller.selectLoaded()
@@ -75,6 +77,9 @@ def test_filters_cover_all_saved_kinds_exact_tags_and_existing_sorting(tmp_path)
         repository.add_favorite(FavoriteCandidate.for_tag(category.value, category))
     repository.add_favorite(FavoriteCandidate.for_pool(5, "Pool"))
     controller.setActive(True)
+    assert controller.formValues["kind"] == "post"
+    assert {item.post.id for item in controller.model.items} == {1, 2}
+    assert controller.applyFilters({"kind": "all"})
     assert controller.totalCount == 7
     for kind, count in (("post", 2), ("artist", 1), ("character", 1), ("copyright", 1), ("general", 1), ("pool", 1)):
         assert controller.applyFilters({"kind": kind})
@@ -130,7 +135,9 @@ def test_folder_delete_counts_all_contents_and_clears_selection(tmp_path, delete
     folder = repository.create_folder("Folder")
     saved = repository.add_favorites(tuple(FavoriteCandidate.for_pool(i, f"Pool {i}") for i in range(1, 204)), folder_id=folder.id)
     controller.setActive(True)
+    assert controller.applyFilters({"kind": "pool"})
     controller.selectLoaded()
+    assert controller.selectedCount == controller.PAGE_SIZE
     assert controller.prepareDeleteFolder(str(folder.id), delete_contents, controller.generation)
     assert "203" in controller.confirmation["text"]
     assert controller.confirm(controller.confirmation["token"])

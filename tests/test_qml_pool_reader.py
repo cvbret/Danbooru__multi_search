@@ -35,6 +35,7 @@ def start_reader(*, narrow=False, variants=None, omitted=(), data_root=None, ide
     repository = session.favorite_controller._repository
     repository.add_favorite(FavoriteCandidate.for_pool(7, "saved series"))
     click(root, item(root, "favoritesNavigationButton"))
+    assert session.favorite_collection.applyFilters({"kind": "pool"})
     assert wait(lambda: session.favorite_collection.loadedCount == 1)
     key = str(session.favorite_collection._model.items[0].id)
     ids = identifiers or tuple(range(1, 82))

@@ -149,6 +149,7 @@ Item {
                     width: 160
                     textRole: "name"; valueRole: "key"
                     model: [{"key":"all","name":qsTr("全部类型")},{"key":"post","name":qsTr("图片")},{"key":"artist","name":qsTr("画师")},{"key":"character","name":qsTr("角色")},{"key":"copyright","name":qsTr("作品系列")},{"key":"general","name":qsTr("普通标签")},{"key":"pool","name":qsTr("已保存作品池")}]
+                    currentValue: page.controller.formValues.kind
                     onActivated: page.applyControls()
                 }
                 AppControls.Choice {

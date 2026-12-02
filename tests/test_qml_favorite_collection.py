@@ -3,7 +3,7 @@ from __future__ import annotations
 import math
 
 import pytest
-from PySide6.QtCore import QObject, QPointF, QUrl
+from PySide6.QtCore import QObject, QPointF, QUrl, Qt
 from PySide6.QtNetwork import QNetworkRequest
 from PySide6.QtTest import QTest
 
@@ -97,6 +97,7 @@ def test_collection_loads_past_one_thousand_and_selects_loaded_only(tmp_path):
     try:
         enter(root, session)
         controller = session.favorite_collection
+        assert controller.applyFilters({"kind": "pool"})
         click(root, item(root, "selectLoadedFavoritesButton"))
         assert controller.selectedCount == 200
         while controller.canLoadMore:
@@ -106,6 +107,35 @@ def test_collection_loads_past_one_thousand_and_selects_loaded_only(tmp_path):
             assert controller.selectedCount == 200
         assert controller.loadedCount == 1005
         assert item(root, "selectLoadedFavoritesButton").property("text") == "全选已加载"
+        assert network.requests == []
+    finally:
+        close_m2_qml_test_engine(engine)
+
+
+def test_default_post_filter_and_real_type_choice_survive_page_return(tmp_path):
+    engine, root, bridge, session, _repository, network = start(
+        tmp_path, (FavoriteCandidate.for_post(post(1)),
+                   FavoriteCandidate.for_tag("sample_artist", FavoriteTagCategory.ARTIST),
+                   FavoriteCandidate.for_pool(7, "Series")), narrow=True,
+    )
+    try:
+        enter(root, session)
+        controller = session.favorite_collection
+        kind = item(root, "favoriteKindFilter")
+        assert controller.formValues["kind"] == kind.property("currentValue") == "post"
+        assert kind.property("currentText") == "图片" and controller.totalCount == 1
+        assert controller.model.items[0].post.id == 1
+        reveal_filter(root, kind)
+        arrow = kind.property("indicator")
+        click(root, arrow)
+        QTest.keyClick(root, Qt.Key.Key_Home)
+        QTest.keyClick(root, Qt.Key.Key_Return)
+        assert wait(lambda: controller.formValues["kind"] == kind.property("currentValue") == "all")
+        assert controller.totalCount == 3
+        click(root, item(root, "browseNavigationButton"))
+        enter(root, session)
+        assert controller.formValues["kind"] == kind.property("currentValue") == "all"
+        assert kind.property("currentText") == "全部类型" and controller.totalCount == 3
         assert network.requests == []
     finally:
         close_m2_qml_test_engine(engine)

@@ -286,6 +286,7 @@ def test_import_invalidates_collection_confirmation_without_gui_identity_reads(t
     )
     collection = FavoriteCollectionController(shared._repository, shared, navigation)
     collection.setActive(True)
+    assert collection.applyFilters({"kind": "all"})
     collection.selectLoaded()
     assert collection.prepareDelete(collection.selectionRevision, collection.generation)
     old_token = collection.confirmation["token"]
